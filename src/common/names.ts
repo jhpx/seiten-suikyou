@@ -183,8 +183,8 @@ export function weaponName (itemId: number | string | null | undefined, locale: 
 /**
  * 部件 id → 套装 id（enka 的 `relics.json`：`Items[itemId].SetId`）。
  *
- * 这是**套装身份的唯一来源**，也是为什么库里的 `set_hash` 不再参与显示：
- * `setNameTextMapHash` 在 locs.json 里查不到名字，setId 才能。
+ * 这是**套装身份的唯一来源**：`setNameTextMapHash` 在 locs.json 里查不到名字，
+ * setId 才能，库里的 `set_hash` 不参与显示。
  * 查不到（老部件、散件 SetId=0）返回 null —— 显示层据此落「未知套装」。
  */
 export function setIdOfItem (itemId: number | string | null | undefined): number | null {

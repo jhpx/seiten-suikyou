@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { eq as sqlEq } from 'drizzle-orm'
 
 import { startServer } from '../src/server/index.ts'
+import { DEFAULT_YSIN_ENABLED } from '../src/config/constants.ts'
 import { ArtifactSet } from '../src/index.ts'
 import * as repo from '../src/config/store.ts'
 import { character as characterT, fetchLog as fetchLogT } from '../src/config/schema.ts'
@@ -99,7 +100,7 @@ console.log('=== 1. 元信息与健康检查 ===')
   ok(codes.includes('chs'), '语言表里有 chs')
   ok(codes.length >= 1, `语言表共 ${codes.length} 种：${codes.join(', ')}`)
   eq(m.data.defaultLocale, 'chs', '默认语言是 chs')
-  eq(m.data.ysinEnabled, true, '/api/meta 默认开着 YSIN（前端据此画评分板块）')
+  eq(m.data.ysinEnabled, DEFAULT_YSIN_ENABLED, '/api/meta 的 ysinEnabled 跟配置默认值一致')
 
   /* 界面文字：前端靠这一份把按钮/标题都换掉，所以每种语言都得给全 */
   ok(m.data.ui && typeof m.data.ui === 'object', '/api/meta 带 ui 文案表')
@@ -180,19 +181,17 @@ let chsView = null
       '每个套装都带预处理代表图', JSON.stringify(diluc.sets.map((s: any) => s.icon)))
     /* 头像同理走预处理件 character/thumbs/<avatarId>/face.webp（196px，见 tools/gen_flower.py）。
        目录形状照圣遗物那套：id 当文件夹、文件名说清是哪张（以后要加圆框版/方卡版就收在同一目录）。
-       紧跟着的两条钉住「只输出小图、不再输出 card/banner」：那两张 840×400 / 845×140 的图
-       前端一处都没引用过，2026-11-09 连同仓库里 262 张一起删了。 */
+       头像只输出这一张预处理小图。 */
     ok(/^assets\/meta-gs\/character\/thumbs\/\d+\/face\.webp$/.test(diluc.imgs?.face || ''),
       '头像走预处理小图', diluc.imgs?.face)
-    /* 原来拿不到 avatarId 时会拼 imgs/face.webp，那张原图 2026-11-09 已删 —— 现在干脆不输出字段，
-       别再出现指向已删文件的路径（拼出来必然 404，前端只能靠 onerror 显示占位）。 */
+    /* 拿不到 avatarId 时不输出字段，不拼指向不存在图片的路径 */
     ok(r.data.avatars.every((a: any) => !/\/imgs\/face\.webp$/.test(a.imgs?.face || '')),
-      '没有头像指向已删的 imgs/face.webp')
+      '头像不指向 imgs/face.webp')
     ok(!('card' in (diluc.imgs || {})) && !('banner' in (diluc.imgs || {})),
-      'imgs 里不再有 card / banner')
+      'imgs 不含 card / banner')
     /* 主角（旅行者 / 空 / 荧）的命座、天赋图标在上游是**按元素分目录**的：
        旅行者/<七元素>/icons/cons-N.webp。空/ 和 荧/ 自己的目录里只有 imgs/splash.webp，
-       按角色名拼 空/icons/cons-1.webp 必然 404（2026-11-09 实测：6 个命座 + e/q 全空）。
+       按角色名拼 空/icons/cons-1.webp 必然 404。
        ⚠️ 主角的 char.elem 在 miao 静态表里是 'multi'，必须用运行时解析出的元素（profile.elem），
        拿 'multi' 去拼一样 404 —— 所以这条断言里特意用 cryo/pyro 而不是 char.elem。 */
     eq(iconDir({ name: '空' }, 'cryo'), 'assets/meta-gs/character/旅行者/cryo/', '主角图标走 旅行者/<元素>/')
@@ -598,7 +597,7 @@ console.log('\n=== 7. POST /api/accounts/:uid/refresh（用假 enka，不联网�
 
   /* 上游报错要变成 502 + 人话，而不是 500 堆栈 */
   /* app4：同一个实例先成功一次、再失败一次 —— 钉死两件事：
-     ① 失败也要记流水（ok=0 + 错误原文），以前失败零留痕，上游抖动没法追溯；
+     ① 失败也要记流水（ok=0 + 错误原文），上游抖动才有得追溯；
      ② 「最后抓取」只认成功 —— 失败时刻不算数据变新，否则页面显示骗人的新鲜度。 */
   let calls = 0
   const app4 = await startServer({
@@ -662,8 +661,8 @@ console.log('\n=== 8. 静态文件 ===')
 /* ---------------- 9. 武器三态：认不出这把武器 ≠ 没装备武器 ---------------- */
 /*
  * 真实案例：奥黛塔拿的 11438，miao 和 i18n 表都还没收录，但 enka 照样给了
- * level/promote/affix —— 说明**是装备着的**。早先出口用 `name || '无武器'` 兜底，
- * 把它报成「无武器」，明细页还会因为 `if (weapon.name)` 整张武器卡消失。
+ * level/promote/affix —— 说明**是装备着的**。名字查不到时不能拿 `name || '无武器'`
+ * 兜底，否则明细页会因为 `if (weapon.name)` 整张武器卡消失。
  *
  * 夹具刻意用一个**不存在的 itemId**（11999），不用真实的 11438：那是真武器的 id，
  * 将来元数据一收录，这条测试就会莫名其妙变红。这里要的是「查不到」这个性质本身。
@@ -959,9 +958,8 @@ console.log('\n=== 12. 跨域 ===')
     a.server.close()
   }
 
-  /* ④ 白名单写 `*` = 谁都行。钉住这件事是因为 hono 收到**数组**只做字面量比对，
-        `['*']` 对任何真实 Origin 都匹配不上 —— 以前这里静默失效，前端在 Pages 上
-        一直报跨域，服务端日志却看不出任何异常。 */
+  /* ④ 白名单写 `*` = 谁都行。hono 收到**数组**只做字面量比对，
+        `['*']` 对任何真实 Origin 都匹配不上，所以通配符要转成字符串。 */
   {
     const a = await startServer({ port: 0, dbFile: ':memory:', corsOrigins: ['*'] })
     for (const origin of ['https://any.example', 'https://another.example']) {

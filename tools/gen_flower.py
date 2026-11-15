@@ -47,8 +47,7 @@ data.json 里的武器 id 命名，**不按类型分目录** —— id 全局唯
 同一角色的衍生图收在自己目录里，不用再造 `<id>-round.webp` 这种一眼看不出关系的名字。
 
 ⚠️ 头像的**源图直接读 miao-plugin**（`../miao-plugin/resources/meta-gs/character/`，
-环境变量 MIAO_PLUGIN_PATH 可改），不读 web/assets —— 那儿原本有一份 face 副本，2026-11-09
-删掉了：站内只有小图这一个用途，同一批像素没必要存两份。所以跑本脚本得让 miao-plugin 在
+环境变量 MIAO_PLUGIN_PATH 可改），不读 web/assets。所以跑本脚本得让 miao-plugin 在
 旁边（跟 tools/sync_assets.py 一个要求）。顺带说明：上游新增角色时，头像这边**不用**先
 sync assets，直接跑本脚本就行。
 
@@ -94,8 +93,8 @@ CHAR_IMGS = ROOT / "web" / "assets" / "meta-gs" / "character"  # 产物落点，
 CHAR_THUMBS = CHAR_IMGS / "thumbs"
 CHAR_EDGE = 196
 
-# 头像**原图**只从 miao-plugin 取：web/assets 里那份副本 2026-11-09 删了（站内只有小图这一个
-# 用途，留着等于同一批像素存两份）。定位规则跟 tools/sync_assets.py 一样：环境变量优先，其次 sibling。
+# 头像**原图**只从 miao-plugin 取（站内只用到本地预处理的小图，同一批像素不存两份）。
+# 定位规则跟 tools/sync_assets.py 一样：环境变量优先，其次 sibling。
 _env = os.environ.get("MIAO_PLUGIN_PATH")
 MIAO = Path(_env).resolve() if _env else (ROOT.parent / "miao-plugin").resolve()
 MIAO_RES = MIAO / "resources"

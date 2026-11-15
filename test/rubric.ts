@@ -66,6 +66,8 @@ console.log(`\n=== 角色 ${avatarId}（miao 自动选 = "${miaoAuto}"）===\n`)
   eq(r.data.rubrics.length, (getRubrics(avatarId) || []).length, '规则数与 src/gateway/miao/rubrics.json 一致')
   eq(r.data.current, null, '初始未选（current=null）')
   ok(r.data.rubrics.some((s: any) => s.isBase), '规则里包含一套通用/兜底规则')
+  ok(r.data.rubrics.every((s: any) => typeof s.cond === 'string' && s.cond.length > 0),
+    '每条规则都带触发条件 cond')
 }
 
 /* ② 选一个非默认规则 */

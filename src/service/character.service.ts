@@ -72,11 +72,13 @@ export function listRubrics (db: Db, uid: number, avatarId: number, locale: stri
   const character = loadOneCharacter(db, uid, avatarId)
   if (!character) return { kind: 'no_character' }
   const list = getRubrics(avatarId) || []
+  const saved = repo.getRubric(db, uid, avatarId)
   return {
     kind: 'ok',
     /* label 由 rubricLabel 现拼：角色名走官方文案表、规则名走意译表，跟着 locale 变 */
     rubrics: list.map(s => ({ name: s.name, label: rubricLabel(avatarId, s.name, locale), cond: s.cond, isBase: s.isBase })),
-    current: repo.getRubric(db, uid, avatarId)
+    /* 上游规则改名或删掉后，库里可能还存着旧名字：按「没选过」处理，别让下拉选中一个不存在的选项 */
+    current: list.some(s => s.name === saved) ? saved : null
   }
 }
 

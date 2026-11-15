@@ -31,8 +31,7 @@
 头像首页画到 107px、2 倍屏要 214 设备像素 → 得 196（1.09 倍放大，看不出来），照抄 96 就是拿小图撑大。
 
 上游新增套装 / 武器时先 `python tools/sync.py assets`，再跑一次它补图；**头像不用 sync** ——
-脚本直接从 `../miao-plugin` 的原件缩（`MIAO_PLUGIN_PATH` 可改），web/assets 里那份 face 副本
-2026-11-09 已删。`npm run sync:check` 会分别报三类缺图。
+脚本直接从 `../miao-plugin` 的原件缩（`MIAO_PLUGIN_PATH` 可改）。`npm run sync:check` 会分别报三类缺图。
 产物都在前端子仓库的**独立 `thumbs/` 目录**里，不混进上游原图目录。
 标识一律用数字 id：圣遗物是 enka 的 setId（脚本从 `vendor/i18n/` 现算中文名 → id），
 武器是 miao 五份 `data.json` 的 itemId、不分类型目录，头像用 `character/data.json` 的 avatarId
@@ -41,9 +40,8 @@
 `imgs/` 圣遗物原图（明细页 100px）、`weapon/<类型>/<中文名>/icon.webp` 武器原图（明细页 100px 武器卡）
 都留给明细页，96px 小图在那儿会糊；头像没有这个问题 —— 明细页立绘走 `splash.webp`（1400px 宽），
 整站只有首页和模拟器圆框用 face，最大 107px，所以它干脆只出小图。
-角色素材现在**只同步 `imgs/splash.webp` + `icons/`**：`imgs/face.webp`（127 张 5.8MB）已被 thumbs 顶替，
-`imgs/card.webp` / `imgs/banner.webp`（131×2 张 12.5MB）前端从未引用，三类合计 18.3MB 已删；
-`sync_assets.py` 的 `CHAR_IMGS` 别再把这几个名字加回去。
+角色素材**只同步 `imgs/splash.webp` + `icons/`**：头像走本地预处理件 `thumbs/`，
+`imgs/face.webp`、`imgs/card.webp`、`imgs/banner.webp` 都不进仓库。
 `thumbs/` 随子仓库提交（母仓库只更新子模块指针）。
 
 ## 验收（改完前端 / 文档后自查）
@@ -53,7 +51,7 @@
 | `probe.ts` | 在真实页面里跑一段 JS 量 DOM（尺寸、折行、计算样式），可顺带截一张 | `node tools/probe.ts <url> <表达式文件> [截图png]` |
 | `shot.ts` | headless chrome 截一张图，肉眼看版式对不对 | `node tools/shot.ts <url> <png> [宽,高]` |
 | `list_assets.ts` | 问应用本人「页面会请求哪些图」，落 `.tmp/asset-list.json` 给 `sync_assets` 对账 | `node tools/list_assets.ts` |
-| `check_docs.py` | 校验文档里的相对链接有没有写歪（搬过家就查一遍） | `python tools/check_docs.py` |
+| `check_docs.py` | 校验文档里的相对链接有没有写歪 | `python tools/check_docs.py` |
 
 `probe.ts` 只量不改：它拉一个开 `--remote-debugging-port` 的 chrome 走 CDP，不碰产品代码；
 chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方法写在 `shot.ts` 头部。
@@ -63,7 +61,7 @@ chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方
 | 文件 | 一行简介 | 怎么跑 |
 |---|---|---|
 | `gen_artis_table.ts` | 从 `vendor/miao` 的规则实测出评分总表，写进 `docs/`（规则总表 csv + html） | `node tools/gen_artis_table.ts` |
-| `ysin-compare.ts` | 从库里现算 YSIN 与 miao 词条数对照，写 `data/ysin-compare.md`（原 `src/cli/`，命令行模式删掉后归到工具） | `node tools/ysin-compare.ts --offline` |
+| `ysin-compare.ts` | 从库里现算 YSIN 与 miao 词条数对照，写 `data/ysin-compare.md` | `node tools/ysin-compare.ts --offline` |
 | `link_arch.py` | 给两份架构图互插一个跳转按钮 | `python tools/link_arch.py` |
 
 `link_arch.py` 的时序是固定的：**先 archify deliver，再跑它**。deliver 会整份重写 HTML
@@ -74,7 +72,7 @@ chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方
 ```
 sync.py ─┬─► sync_miao.py  ──► vendor/miao/          （内核 + 资源清单）
          ├─► sync_i18n.py  ──► vendor/i18n/           （enka 4 个原样 + textmap/ 提取件）
-         └─► sync_assets.py ──► web/assets/           （miao 的 resources/ 按清单复制，不再全量）
+         └─► sync_assets.py ──► web/assets/           （miao 的 resources/ 按清单复制）
                             ◄── .tmp/asset-list.json ◄── list_assets.ts（可选，对账用）
 ```
 
@@ -84,10 +82,7 @@ sync.py ─┬─► sync_miao.py  ──► vendor/miao/          （内核 + �
 
 - `test/*.ts` 是测试，`npm test` 统一跑，不归 tools 管
 - `.tmp/` 是开发残留（chrome、截图、表达式文件、`asset-list.json`），已 gitignore
-- **YSIN 数学研究工具已迁出**：`ysin-data` `ysin-web` `ysin-schools` `ysin-schools-gen`
-  `ysin-verify` `ysin-reverse` `ysin-score-opt` `ysin-score-probe` `analyze-diff` `webprobe`
-  `build-math-doc` `mobile-check` `check-md` 以及 `tools/vendor/`、产品仓库根目录的 `ysin/`
-  推导文档，全部搬到同级独立项目 `../ysin-math/`（见其 README.md）。
+- **YSIN 数学研究工具在同级项目 `../ysin-math/`**（见其 README.md），本仓库只留产品工具。
   其中 `ysin-reverse` `ysin-score-opt` `ysin-score-probe` `analyze-diff` 仍 `import`
   `../seiten-suikyou/src/...` 产品代码，需从本目录 `node ../ysin-math/tools/<工具>.ts` 跑
   （DB 路径 `data/gs.db` 是 cwd 相对的，cwd 必须在 seiten-suikyou）。

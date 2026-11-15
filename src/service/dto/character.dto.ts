@@ -52,7 +52,7 @@ export interface CharacterDto {
   elemIcon: string
   /**
    * 明细页立绘（上游 1400px 原图）。上游没给立绘的角色（奇偶·男/女）不输出这个字段 ——
-   * 前端 setBg 拿到空值就不铺图，会露出元素底色，别再造一条必然 404 的路径。
+   * 前端 setBg 拿到空值就不铺图，会露出元素底色，不要拼必然 404 的路径。
    */
   splash?: string
   imgs: Record<string, string>

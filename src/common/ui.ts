@@ -50,6 +50,7 @@ const TABLE: Record<string, Record<string, string>> = {
     rubricAutoMatch: '自动：{name}',
     /* 单套规则的角色没有下拉，只有这一行静态字；冒号跟着语言走（英文半角、中日韩全角） */
     ruleLine: '评分规则：{name}',
+    rubricCond: '触发条件：{cond}',
     /* 明细页下侧的伤害计算（miao 同款「伤害计算」表）。敌人名（'小宝'）与署名（'冰翼'）是
        内核 calc.js 给的中文串、不本地化（同 elemText 的处理）；句子本身按语言给。 */
     dmgSection: '伤害计算', dmgType: '伤害类型', dmgCrit: '暴击伤害', dmgAvg: '期望伤害',
@@ -113,7 +114,7 @@ const TABLE: Record<string, Record<string, string>> = {
     simCalculating: '重算中…', simEmpty: '改一改右边的武器或圣遗物，这里就会跟着变。',
     /* 模拟页 Buff 列表里相对「当前配装」的变动标记（新增 / 失效），描述变了则直接写「旧 → 新」 */
     simBuffNew: '新增', simBuffGone: '失效',
-    /* 明细页「分享/下载」失败时的那句提示。以前失败只进 console，页面看着像「按钮没反应」 */
+    /* 明细页「分享/下载」失败时的提示语 */
     shareFail: '截图失败，没生成图片。换个浏览器或稍后再试。',
     /* 评定报告单：把当前账号的评分榜排成一张纸面报告单，首页一点直接导出图片。
        单子上的字尽量复用已有键：元素列用 filterElem、评级/评分两列用明细页的
@@ -160,6 +161,7 @@ const TABLE: Record<string, Record<string, string>> = {
     rubricAuto: '自動（依配裝匹配）',
     rubricAutoMatch: '自動：{name}',
     ruleLine: '評分規則：{name}',
+    rubricCond: '觸發條件：{cond}',
     dmgSection: '傷害計算', dmgType: '傷害類型', dmgCrit: '暴擊傷害', dmgAvg: '期望傷害',
     dmgCompare: '傷害對比', dmgCur: '目前', dmgAdj: '調整後', dmgDelta: '變化',
     dmgBuff: 'Buff列表', dmgBuffTip: '部分Buff的觸發條件以及層數可能影響實際傷害結果',
@@ -248,6 +250,7 @@ const TABLE: Record<string, Record<string, string>> = {
     rubricAuto: 'Auto (match build)',
     rubricAutoMatch: 'Auto: {name}',
     ruleLine: 'Rule: {name}',
+    rubricCond: 'Condition: {cond}',
     dmgSection: 'Damage', dmgType: 'Damage Type', dmgCrit: 'Critical Hit', dmgAvg: 'Expected',
     dmgCompare: 'Compare', dmgCur: 'Current', dmgAdj: 'Adjusted', dmgDelta: 'Δ',
     dmgBuff: 'Buff List', dmgBuffTip: 'Some buffs depend on trigger conditions and stack counts and may affect actual damage',
@@ -338,6 +341,7 @@ const TABLE: Record<string, Record<string, string>> = {
     rubricAuto: '自動（装備で判定）',
     rubricAutoMatch: '自動：{name}',
     ruleLine: '採点ルール：{name}',
+    rubricCond: '発動条件：{cond}',
     dmgSection: 'ダメージ計算', dmgType: 'ダメージ種類', dmgCrit: '会心ダメージ', dmgAvg: '期待値',
     dmgCompare: 'ダメージ比較', dmgCur: '現在', dmgAdj: '調整後', dmgDelta: '差分',
     dmgBuff: 'Buffリスト', dmgBuffTip: '一部のBuffは発動条件や重数により実際のダメージに影響する場合があります',
@@ -426,6 +430,7 @@ const TABLE: Record<string, Record<string, string>> = {
     rubricAuto: '자동(장비 기준)',
     rubricAutoMatch: '자동: {name}',
     ruleLine: '채점 규칙: {name}',
+    rubricCond: '발동 조건: {cond}',
     dmgSection: '피해 계산', dmgType: '피해 유형', dmgCrit: '치명타 피해', dmgAvg: '기대 피해',
     dmgCompare: '피해 비교', dmgCur: '현재', dmgAdj: '조정 후', dmgDelta: '변화',
     dmgBuff: '버프 목록', dmgBuffTip: '일부 버프는 발동 조건과 중첍에 따라 실제 피해에 영향을 줄 수 있습니다',

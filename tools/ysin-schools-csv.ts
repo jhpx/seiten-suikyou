@@ -3,7 +3,7 @@
  *
  * 用法（在仓库根目录执行）：
  *   node tools/ysin-schools-csv.ts to-csv [json路径]
- *       把一份 schools.json 转成带中文注释表头的 schools.csv（一次性迁移；
+ *       把一份 schools.json 转成带中文注释表头的 schools.csv（
  *       不给路径时优先用 src/gateway/ysin/schools.json，其次 schools.json.bak）。
  *   node tools/ysin-schools-csv.ts validate
  *       解析 schools.csv 做一次体检：统计角色/流派数，报告角色ID/数字非法、天赋槽非法、
@@ -12,8 +12,7 @@
  *       用当前数据就地重写 CSV 顶部的注释表头（数据本身不动）。改了 schools-csv.ts
  *       里的 NOTES 或注释后跑它，把最新的列说明刷进文件。
  *
- * 注意：本工具只负责「JSON→CSV 迁移」和「体检」。日常维护就是直接改 schools.csv，
- * 后端（src/gateway/ysin/schools.ts）已经直接读它，不需要再生成 JSON。
+ * 本工具只负责「JSON→CSV 转换」和「体检」。数据维护直接改 schools.csv，后端读的就是它。
  */
 import fs from 'node:fs'
 import path from 'node:path'

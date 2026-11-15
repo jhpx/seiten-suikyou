@@ -25,7 +25,7 @@ export type { AdvicePiece, AdviceSet, AdviceSort, AdviceView }
  *
  * ⚠️ 三档的分数线**不在这里** —— 它跟着内核给的 `markClass` 走（D/C/B | A/S | SS），
  * 别拿数字重划一遍。内核的线是 D<7 C<14 B<21 A<28 S<35 SS<42 SSS<49 ACE<56 MAX<70，
- * 自己乘一遍很容易差一档（曾经把 SS 混进 A-S、SSS+ 混进 SS）。
+ * 自己乘一遍很容易差一档。
  */
 export const ADVICE_RULES = {
   /** 低于这个等级的角色不进统计 */

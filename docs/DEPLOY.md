@@ -30,7 +30,7 @@ npm run server -- --host 0.0.0.0     # 让局域网其他设备也能访问
 - 浏览器打开 `http://<host>:<port>/` 即可，页面和 `/api/*`、图片全从根路径取。
 - 无需 CORS（同源），无需任何基址配置，相对路径天然正确。
 - 限流三档默认开；调试想全关加 `--no-rate-limit`。
-- YSIN 独立评分默认开；不想展示就把 `src/config/constants.ts` 的 `DEFAULT_YSIN_ENABLED` 改成 `false` 并重启，首页和明细页不再出现 YSIN、也不再调那两条接口（接口本身照常提供）。
+- YSIN 独立评分默认开；不想展示就把 `src/config/constants.ts` 的 `DEFAULT_YSIN_ENABLED` 改成 `false` 并重启，首页和明细页不显示 YSIN、也不请求那两条接口（接口本身照常提供）。
 - 接口契约见 [`docs/API.md`](API.md)。
 
 ---

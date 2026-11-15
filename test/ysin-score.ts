@@ -25,8 +25,8 @@ import { parseSchoolsCsv, CSV_PATH } from '../src/gateway/ysin/schools-csv.ts'
 import { rollLedgerOf, setPanelBonusOf, withNonArtifact, type StatRoll } from '../src/gateway/ysin/ysin.ts'
 import type { ArtifactDbo } from '../src/repository/dbo/artifact.ts'
 
-/* 基线不再从写死常量的 preset.ts 拿，而是从 schools.csv 读出来、走同一个 presetOf 装配。
-   这样测试跑的就是产品链路上的预设，改 CSV 数据会立刻反映到对拍结果里。 */
+/* 基线从 schools.csv 读出、走同一个 presetOf 装配：测试跑的就是产品链路上的预设，
+   改 CSV 数据会立刻反映到对拍结果里。 */
 const MELT_SEED = schoolsFor(10000037)!.schools.find(s => s.id === 'ganyuR')!
 const MELT = presetOf(MELT_SEED)
 const BASIS = MELT.defaultBasis

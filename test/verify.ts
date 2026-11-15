@@ -58,8 +58,7 @@ const cases: Array<[string, { name: string; affix: number; level?: number }, num
   ['护摩之杖 / 0命 / 常规面板', { name: '护摩之杖', affix: 1 }, 0, ATTR, ['胡桃-护摩', '191.3', 'SS']],
   ['西风长枪 / 0命 / 常规面板', { name: '西风长枪', affix: 5 }, 0, ATTR, ['胡桃-通用', '195.8', 'SS']],
   ['护摩之杖 / 6命 / 常规面板', { name: '护摩之杖', affix: 1 }, 6, ATTR, ['胡桃-护摩', '191.3', 'SS']],
-  /* 核爆面板：上游删了胡桃的 artis.js 之后，低暴击高爆伤不再切规则，
-     带护摩就还是护摩规则（下面这条钉住的就是「不再切」这件事）。 */
+  /* 核爆面板：低暴击高爆伤、带护摩时仍走护摩规则 */
   ['护摩之杖 / 0命 / 核爆面板(低暴击高暴伤)', { name: '护摩之杖', affix: 1 }, 0, { ...ATTR, cpct: 10, cdmg: 300 }, ['胡桃-护摩', '191.3', 'SS']]
 ]
 for (const [label, weapon, cons, attr, expected] of cases) {
@@ -70,10 +69,8 @@ for (const [label, weapon, cons, attr, expected] of cases) {
 
 console.log('\n=== 3. 跨角色验证 ===')
 const crossExpected: Record<string, string[]> = {
-  /* 149.4 是同步上游后的值：ArtisMark 换掉了沙/杯/冠的归一化上限 ——
-     pMax 不再死用「该位置最优主词条」的 posMaxMark，而是取 max(posMaxMark, 当前主词条下可达上限)。
-     道理是主词条占了最优属性后，那条属性还能当副词条回来，裸分上限其实更高；
-     分母变大 → 主词条不对的件分数下降。芙宁娜从 151.5 掉到 149.4 就来自这里。 */
+  /* pMax 取 max(posMaxMark, 当前主词条下可达上限)：主词条占了最优属性后，
+     那条属性还能当副词条回来，裸分上限更高；分母变大 → 主词条不对的件分数下降。 */
   芙宁娜: ['芙宁娜-通用', '149.4', 'S'],
   纳西妲: ['纳西妲-通用', '206.1', 'SS'],
   钟离: ['钟离-月共鸣武神', '199.9', 'SS'],

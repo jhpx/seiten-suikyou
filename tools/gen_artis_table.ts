@@ -50,6 +50,9 @@ const ELEM_CN: Record<string, string> = {
 }
 const ELEM_ORDER = ['火', '水', '风', '雷', '冰', '岩', '草', '多']
 const FACTOR_ORDER = ['面板', '武器', '命座', '套装', '元素']
+/* 主词条会直接算进面板：3/4/5 号位随便哪一件是精通主词条，光这一件就给 139 点
+   （四星满级 139，五星 187）。所以「面板精通很低」和「有精通主词条」凑不到一起。 */
+const MAIN_MASTERY_MIN = 139
 const SETS = ['绝缘4', '影中沉凝的幻灭4', '血红之证4', '冰套4']
 const WEAPON_SPECIALS = ['磐岩结绿', '猎人之径', '薙草之稻光', '护摩之杖', '西风剑', '西风长枪', '西风大剑', '西风猎弓', '西风秘典']
 
@@ -807,6 +810,22 @@ function leafAtoms (leaf: Leaf): string[] {
   }
   return parts
 }
+/** 这条路径物理上走不到：又要求面板精通很低，又要求某件圣遗物是精通主词条 */
+function impossibleLeaf (leaf: Leaf): boolean {
+  const atoms = leafAtoms(leaf)
+  const lowMastery = atoms.some(a => {
+    const m = /^精通 ([<≤=]) (-?[\d.]+)$/.exec(a)
+    return m !== null && Number(m[2]) < MAIN_MASTERY_MIN
+  })
+  return lowMastery && atoms.some(a => /号位主词条 = 精通$/.test(a))
+}
+
+/** 采样造出来的假面板：有精通主词条，面板精通却比主词条带来的数值还低 */
+function panelImpossible (p: Profile): boolean {
+  return (p.mains['3'] === 'mastery' || p.mains['4'] === 'mastery' || p.mains['5'] === 'mastery')
+    && p.attr.mastery < MAIN_MASTERY_MIN
+}
+
 function leafCondText (leaf: Leaf): string {
   const parts = leafAtoms(leaf)
   if (!parts.length) return ''
@@ -1014,8 +1033,10 @@ async function buildChar (dirName: string): Promise<CharRow> {
   const stmts = parseBlock(src.slice(bodyOpen + 1, bodyClose))
   if (DUMP === dirName) console.log('--- STMTS ---\n' + JSON.stringify(stmts, null, 1))
   TRACE_CHAR = dirName
-  const leaves: Leaf[] = []
+  let leaves: Leaf[] = []
   symbolicWalk(stmts, 0, { titles: [], attr: norm({}), delta: 0, table: meta.name }, [], 0, leaves, () => {})
+  // 面板值和主词条打架的路径，现实配装里走不到，别给它单列一行规则
+  leaves = leaves.filter(l => !impossibleLeaf(l))
   const mod = await import(pathToFileURL(join(CHAR_DIR, dirName, 'artis.js')).href) as { default: unknown }
   const ruleFn = mod.default as Parameters<typeof probe>[0]
   const outcomes = probe(ruleFn, dirName, abbr, { elem: meta.elem }, leaves)
@@ -1055,6 +1076,8 @@ async function buildChar (dirName: string): Promise<CharRow> {
   const hasSpecial = specialLeaves.length > 0
   for (const [key, o] of outcomes) {
     const matched = byKey.get(key) ?? []
+    // 假面板跑出来的结果对不上任何源码路径，跳过；其它对不上的仍按解析失败报警
+    if (!matched.length && panelImpossible(o.profile)) continue
     const leaf = matched[0]
     const isBase = !leaf || leaf.kind === 'def-fallback'
     // 规则名统一剥掉开头的「角色名-」/「角色简称-」：旁边就是角色列，再重复一遍是噪声

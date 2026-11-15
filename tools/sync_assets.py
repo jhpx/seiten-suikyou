@@ -14,7 +14,7 @@
 2. 「按需」的前提是能猜对名字：先拿 id 反查中文名，再按名拼 URL。
    名字表谁都覆盖不全（新角色没进表、圣遗物 id 跟游戏对不上），
    结果就是零星角色/套装整片没图 —— 珐露珊、瓦雷莎、达达利亚就是这么空的。
-3. 全量之后不再需要任何名字表：**源目录里有什么就拷什么**。
+3. 全量复制不需要名字表：**源目录里有什么就拷什么**。
    缺哪张由源端决定，跟页面按存在性拼路径的逻辑（miao CharImg.getImgs）天然一致。
 
 用法：
@@ -70,14 +70,9 @@ MIAO = Path(_env).resolve() if _env else (ROOT.parent / "miao-plugin").resolve()
 """
 COMMON_ASSETS = [
     "common/cont/card-bg.png",
-    # 属性表那一行的小图标 2026-10-07 起改用仓库自带的 assets/character/svgs/*.svg（CSS mask 上色），
-    # miao 侧的 character/imgs/icon.png / icon-new.png 已不再需要，别再列进来（会把这张死资源拷回去）。
+    # 属性表那行的小图标用仓库自带的 assets/character/svgs/*.svg（CSS mask 上色），
+    # miao 侧的 character/imgs/icon.png / icon-new.png 不在清单里。
     "character/imgs/crown.png",
-    # 下面这 6 张 2026-11-10 删了（全仓零引用），别再列回来：
-    #   character/imgs/star.png          星级图，页面改用 common/item/star.png
-    #   character/imgs/up-num-icon0~2.png 强化箭头雪碧图，5.3 起换成 SVG 镂空数字（见 item-card.css）
-    #   character/imgs/main-01/02.png    角色横版插画，没有任何页面用过
-    # character/imgs/exploration.webp（地区探索度雪碧图）同样无用，本来就不在清单里。
     # 武器卡的星级图（miao common.css 里 .artis .weapon .star 用的）
     "common/item/star.png",
     # 首页角色卡的星级底色：五星 bg5、四星 bg4，就是游戏里那张橙/紫底
@@ -98,12 +93,8 @@ TRAVELER_ELEMS = ["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"]
 """
 角色要拷哪些图 —— 与 src/service/assembler/character.assembler.ts 的 charImgs() 一一对应。
 
-只拷 splash。另外三张（2026-11-09 起不再拷，合计 18.3MB）：
-- face.webp（256×256）站内只有「小图」一个用途，已由本地预处理件
-  character/thumbs/<avatarId>/face.webp 顶替；原件留在 miao-plugin 里给 gen_flower.py 当母版，
-  进仓库等于同样的像素存两份。
-- card.webp（840×400）、banner.webp（845×140）前端一处引用都没有，从来没人用。
-别再把它们加回来 —— 加回来就是又白同步一遍。
+只拷 splash：face.webp 由本地预处理件 character/thumbs/<avatarId>/face.webp 顶替，
+原件留在 miao-plugin 里给 gen_flower.py 当母版；card/banner 页面不用。
 
 talent-e / talent-q 是**可选**的：miao 的规则是「哪个命座提升这个天赋就用哪个命座图标，
 否则才用 talent-{e,q}.webp」，所以绝大多数角色目录里根本没有这俩文件（121/126 都没有）。

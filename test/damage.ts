@@ -12,9 +12,8 @@
  *   旅行者火  旅行者按元素分目录的 calc.js + 天赋多段值（a3 的 [低空, 高空] 对）+ 夜魂
  *   坎蒂丝    带 unit 的条目（「Q提升普攻伤害」只有 avg、单位是 '%'）
  *
- * ⚠️ 套装效果必须进 buff 列表 —— 曾经整块缺失（`profile.artis` 给的是 Artis 实例而不是
- *    `artis.sets` 平表，内核一件套装都认不出来），连带伤害也少算了套装加成。
- *    基线里的「炽烈的炎之魔女4」「绝缘之旗印4」两行就是这条的哨兵，别当成文案顺手删掉。
+ * ⚠️ 套装效果必须进 buff 列表：要给 `artis.sets` 平表（给 Artis 实例内核认不出套装），
+ *    否则伤害也少算套装加成。基线里「炽烈的炎之魔女4」「绝缘之旗印4」两行是哨兵，别删。
  */
 import { Attr, Character } from '../src/index.ts'
 import { calcDamage } from '../src/gateway/miao/damage.ts'

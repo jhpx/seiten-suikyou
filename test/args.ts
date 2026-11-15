@@ -2,9 +2,8 @@
  * 服务启动参数解析（src/common/util.ts 的 parseArgs / argValue）—— 启动入口用它收端口、库、代理等配置
  *
  * 为什么单独给它一个测试文件：参数写错了**不会报错**。
- * 真实例子：`--cors-origin=https://x.github.io` 这种等号写法，早先的 parseArgs 不认，
- * 于是把它当成一个名叫 "cors-origin=https://x.github.io" 的开关（值 true），
- * 服务照常起来、日志还打印「跨域 关闭」——人以为配了，其实一点没生效。
+ * 等号写法 `--cors-origin=https://x.github.io` 必须认成键值对：认错就是
+ * 「值 true 的怪开关」，服务照常起来、日志还打印「跨域 关闭」，静默失效。
  * 这类「静默失效」比直接崩难查得多，所以在这儿钉死。
  */
 import { parseArgs, argValue } from '../src/common/util.ts'

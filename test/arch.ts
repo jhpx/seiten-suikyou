@@ -79,21 +79,15 @@ for (const [spec, target] of Object.entries(pkg.imports || {})) {
   ok(fs.existsSync(path.resolve(ROOT, target)), `${spec} → ${target} 落地`)
 }
 eq(Object.keys(comp).sort(), ['Data', 'Format', 'Meta', 'MiaoError'],
-  '#miao 导出集合（Cfg / Version 替身已删除）')
+  '#miao 导出集合')
 eq(Object.keys(models).sort(), ['Artifact', 'ArtifactSet', 'Base', 'Character', 'Material', 'Weapon'],
-  '#miao.models 导出集合（云崽模型已摘除）')
+  '#miao.models 导出集合')
 eq(path.resolve(miaoPath.miaoPath), VENDOR, '#miao.path 的 miaoPath 指向 vendor/miao')
 
 // ─────────────────────────────────────────── 2. 本地替代的边界
 console.log('\n=== 2. 本地替代的边界（Data.getRoot）===')
 
-/* 历史说明：Cfg / Version 两个「云崽替身」已于 2026-11-03 删除。
-   - Version 只被 Cfg 内部一个恒 false 的 isMiao 分支引用，纯死代码；
-   - Cfg 唯一活着的调用点是 Format.js 的 `Cfg.get('commaGroup', 3)`，而 Cfg 在我们这边
-     永远回落到调用点给的 def（3），等价于常量 3，故 Format.js 直接写死 3，不再依赖 Cfg。
-   删除后 `#miao` 不再导出 Cfg / Version（见上面导出集合断言）。 */
-
-// 千分位仍按分组数 3 生效（端到端证据；原本由 Cfg.get 的分组数决定，现写死为 3）
+/* 千分位按分组数 3 生效（端到端证据） */
 eq(comp.Format.comma(1234.567), '1,235', 'Format.comma 按分组数 3 打千分位')
 
 // 位置敏感点：tools/path.js 靠自身位置推算 miao 根，挪动目录会在这里炸
@@ -209,9 +203,7 @@ for (const f of svgs) {
   ok(bad.length === 0, `${f} 无导出残留${bad.length ? '（' + bad.join('、') + '）' : ''}`)
 }
 
-/* 十六张一律白色：形状走 mask，颜色由 CSS 的 background-color 给（= currentColor = 白）。
- * 元素图标曾各自带彩色 fill（#f95 / #b380ff / #5df …），在 CSS 里另配一组 background-color ——
- * 一行属性一种颜色，和其余九个不是一套语言。已统一成 currentColor。 */
+/* 十六张一律白色：形状走 mask，颜色由 CSS 的 background-color 给（= currentColor = 白）。 */
 const colored = svgs.filter(f => /fill="(?!currentColor|none)[#a-zA-Z]/.test(
   fs.readFileSync(path.join(SVG_DIR, f), 'utf8')))
 ok(colored.length === 0, `16 张都不带自己的颜色（实际有色的：${colored.join(', ') || '无'}）`)
@@ -230,7 +222,7 @@ ok(/stroke-width="\.3"/.test(fs.readFileSync(path.join(SVG_DIR, 'icon_ice_add_hu
 // ─────────────────────────────── 7. dbo 不许反向依赖外层；共用件零依赖
 console.log('\n=== 7. 数据库对象层（src/repository/dbo）只描述「是什么」，不依赖任何外层 ===')
 
-/* 数据库对象（repository/dbo/）存在的意义正是「让内存里的形状不再由 DB 列名决定」，
+/* 数据库对象（repository/dbo/）存在的意义正是「让内存里的形状不由 DB 列名决定」，
    所以它**不许**反过来知道：行读写（repository 的 .repo.ts）、外部系统（gateway）、
    接口形状（service / rest）。一旦引了，它就退化成「跟着存储列名走的数据袋」。
    能引的只有：同目录（`./xxx.ts`）、以及更底一层的 `../../common/util.ts`（纯 TS 零依赖）
@@ -343,8 +335,8 @@ function importsInto (files: string[], layer: string, except: string[] = []): st
 for (const layer of ['server', 'rest', 'service', 'repository', 'config']) {
   ok(fs.existsSync(path.join(SRC, layer)), `src/${layer}/ 是分层目录之一`)
 }
-/* 主程序只留 HTTP 服务这一个入口：命令行模式已删，同类工具归 tools/，别再放回 src/ */
-ok(!fs.existsSync(path.join(SRC, 'cli')), 'src/cli/ 不存在（命令行模式已移除）')
+/* 主程序只有 HTTP 服务这一个入口，一次性工具归 tools/ */
+ok(!fs.existsSync(path.join(SRC, 'cli')), 'src/cli/ 不存在')
 /* 三个横向件：不参与竖向流水线，位置固定。gateway 封住外部系统（miao 引擎 + enka 数据源） */
 for (const side of ['gateway', 'common']) {
   ok(fs.existsSync(path.join(SRC, side)), `src/${side}/ 是横向件目录之一`)
@@ -369,10 +361,10 @@ for (const { dir, suffix, domains, plain } of LAYERS) {
     `${dir}/ = 实现文件（${domains.map(d => d + suffix).join(' / ')}）+ 固定非领域件（现存的：${actual.join(' / ')}）`)
 }
 
-/* 老位置别再复活：adapter / i18n / shared / view 已经各有归宿。
+/* adapter / i18n / shared / view 这四个目录不许出现。
    ⚠️ 这里查的是 **src/i18n 目录**；门面文件 `src/common/i18n.ts` 是另一回事，它在、而且是故意的。 */
 const legacy = ['adapter', 'i18n', 'shared', 'view'].filter(d => fs.existsSync(path.join(SRC, d)))
-ok(legacy.length === 0, `旧的横向目录不会再长回来（现存的：${legacy.join(' / ') || '无'}）`)
+ok(legacy.length === 0, `不许出现旧的横向目录（现存的：${legacy.join(' / ') || '无'}）`)
 
 const repoFiles = [
   ...tsFiles(path.join(SRC, 'repository')),
@@ -388,8 +380,8 @@ const ctlFiles = fs.readdirSync(REST, { withFileTypes: true })
   .filter(e => e.isFile() && e.name.endsWith('.ts') && !SHARED_IN_REST.has(e.name))
   .map(e => path.join(REST, e.name))
 
-/* rest 顶层就是控制器：一个资源一个文件，不再套 controllers/ 一层 */
-ok(!fs.existsSync(path.join(REST, 'controllers')), 'rest 顶层就是控制器（不再套 controllers/ 一层）')
+/* rest 顶层就是控制器：一个资源一个文件 */
+ok(!fs.existsSync(path.join(REST, 'controllers')), 'rest 顶层就是控制器')
 
 const repoUp = [
   ...importsInto(repoFiles, 'server'),
