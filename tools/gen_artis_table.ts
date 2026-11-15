@@ -232,7 +232,7 @@ function parseSwitch (inner: string): { cases: { elem: string | null; body: Stmt
 /* 符号执行：if 树 → 每条路径的产出（规则名 + 权重 + 条件）               */
 /* ------------------------------------------------------------------ */
 
-type Decision = { text: string; taken: boolean; nested: boolean; ctrl: boolean }
+type Decision = { text: string; taken: boolean; nested: boolean; ctrl: boolean; append?: boolean }
 type Leaf = {
   seq: number
   kind: 'def-titled' | 'def-fallback' | 'rule'
@@ -327,8 +327,13 @@ function symbolicWalk (stmts: Stmt[], idx: number, st: SymState, decisions: Deci
     }
     case 'if': {
       const ctrl = isCtrl(s.cond)
+      // 命中这个 if 会「改产出但不清空标题」（追加标题 / 改权重），还是 title = [] 清空重写？
+      // 前者没命中就会落到另一套规则上，条件里必须交代（专武|高命、4~5命 vs 6命）；
+      // 清空重写是「后面的分支覆盖前面」，写命中条件就够了。
+      const append = !s.body.some(x => x.k === 'reset')
+        && s.body.some(x => x.k === 'push' || x.k === 'set' || x.k === 'sub')
       const dT: Decision = { text: s.cond, taken: true, nested: depth > 0, ctrl }
-      const dS: Decision = { text: s.cond, taken: false, nested: depth > 0, ctrl }
+      const dS: Decision = { text: s.cond, taken: false, nested: depth > 0, ctrl, append }
       const before = cloneState(st)
       // 能静态判真假的条件只走成立那一支，别枚举出幽灵路径（闲云的「战斗」单飞就是这么来的：
       // 6 命必然 >0 命、充能差已经被减过了，符号上却还按没命中算）
@@ -700,14 +705,16 @@ function atomText (expr: string, flip = false): string {
 
 function renderExpr (expr: string, flip = false): string {
   const e = expr.trim()
-  // 整体取反
+  // 整体取反：先按德摩根拆 && / ||，最后才轮到原子前面的 !。
+  // 顺序反了会把 `!A && B` 当成 `!(A && B)`：只翻 A、把 B 原样留着，
+  // 诺艾尔「输出」凭空多出「精通 > 80」就是这么来的。
   if (flip) {
-    if (e.startsWith('!')) return renderExpr(e.slice(1), false)
     const ors = splitTop(e, '||')
     if (ors.length > 1) return wrapAnd(ors.map(o => renderExpr(o, true)))
     const ands = splitTop(e, '&&')
     if (ands.length > 1) return wrapOr(ands.map(a => renderExpr(a, true)))
     if (e.startsWith('(') && e.endsWith(')')) return renderExpr(e.slice(1, -1), true)
+    if (e.startsWith('!')) return renderExpr(e.slice(1), false)
     return atomText(e, true)
   }
   const ors = splitTop(e, '||')
@@ -733,6 +740,23 @@ const wrapAnd = (parts: string[]): string => parts.map(p => (p.includes(' 或 ')
  *      命座写死等于几，别的命座条件也全是废话。
  */
 function simplifyAnd (parts: string[]): string[] {
+  // 一件精通主词条满级至少 +139，面板精通和主词条不是两个独立变量。
+  // 所以下面两种互相保证的条件写进条件里纯属废话，删掉：
+  //   有「X号位主词条 = 精通」 → 「精通 ≥ / > 某个远小于 139 的数」恒真
+  //   有「精通 < / ≤ 某个远小于 139 的数」 → 「X号位主词条 ≠ 精通」恒真
+  const hasMasteryMain = parts.some(p => /号位主词条 = 精通/.test(p))
+  const lowMastery = parts.some(p => {
+    const m = /^精通 (<|≤) ([\d.]+)$/.exec(p)
+    return m !== null && Number(m[2]) <= MAIN_MASTERY_MIN
+  })
+  parts = parts.filter(p => {
+    if (hasMasteryMain) {
+      const m = /^精通 (≥|>) ([\d.]+)$/.exec(p)
+      if (m && (m[1] === '≥' ? Number(m[2]) <= MAIN_MASTERY_MIN : Number(m[2]) < MAIN_MASTERY_MIN)) return false
+    }
+    if (lowMastery && /号位主词条 ≠ 精通/.test(p) && !/号位主词条 = 精通/.test(p)) return false
+    return true
+  })
   // 武器只有一个名字：整条合取里「武器 = X」只剩一种时，别的 武器 ≠ Y 才是废话
   // （真出现两种不同的 武器 = X 说明路径自相矛盾，那种情况不敢删，留着让人看出来）
   const weaponEqs = [...new Set(parts.filter(p => /^武器 = /.test(p)))]
@@ -807,6 +831,27 @@ function leafAtoms (leaf: Leaf): string[] {
   for (const d of leaf.conds) {
     if (d.ctrl) continue
     parts.push(renderExpr(d.text, !d.taken))
+  }
+  return parts
+}
+
+/**
+ * 给人看的条件只写「命中的 if」。artis.js 是从上往下顺序跑的，后面的分支
+ * 会 title = [] 清空重写，所以「没命中后面哪些 if」只是防守信息；全摊开会
+ * 把无关变量塞进条件里（芙宁娜 6 命写成四个「武器 ≠ X」、心海月绽放写成
+ * 恒真的「精通 ≥ 50」）。
+ * 只有一种例外：那个 if 命中会往 title 追加名字（组合标题），没命中它才会
+ * 保持单名，这时得把「没命中」写清楚，否则「专武」和「专武|高命」会撞条件。
+ * 内部配对、路径可达性校验仍用 leafAtoms 的完整判定集。
+ */
+function takenAtoms (leaf: Leaf): string[] {
+  const parts: string[] = []
+  for (const d of leaf.conds) {
+    if (d.ctrl) continue
+    // 一条 if 整串放进数组，别按「且」拆：`A 或 B 且 C` 拆开会变成
+    // 「(A 或 B) 且 C」，把爱可菲那种「两种充能门槛任选其一」的规则写反。
+    if (d.taken) parts.push(renderExpr(d.text, false))
+    else if (d.append) parts.push(renderExpr(d.text, true))
   }
   return parts
 }
@@ -1088,8 +1133,8 @@ async function buildChar (dirName: string): Promise<CharRow> {
     }
     // 兜底分支的名别硬改成「基础」：miao 自己的 classTitle 就叫「通用」（def() 没给标题时），
     // 强行换个词会让下拉里的名字和评分规则标题对不上。这里就沿用 o.title 剥前缀的结果。
-    // 条件文字：命中路径的正条件；兜底行写唯一特判分支的反面（信息量比「未命中」大），
-    // 多个分支时反面求交集太绕，就统一说未命中
+    // 条件文字：只写命中的 if（组合标题那条要补上「没命中」才不会和单名撞条件）；
+    // 兜底行写唯一特判分支的反面（信息量比「未命中」大），多个分支统一说未命中
     let cond: string
     if (isBase) {
       if (!hasSpecial) cond = '恒取此权重（规则无条件分支）'
@@ -1100,7 +1145,7 @@ async function buildChar (dirName: string): Promise<CharRow> {
       } else cond = '未命中上述任一分支'
     } else {
       // 多条路径同一个规则：条件取并集，再按析取吸收化简
-      const sets = matched.map(leafAtoms).filter(a => a.length)
+      const sets = matched.map(takenAtoms).filter(a => a.length)
       cond = sets.length ? orTexts(sets) : ''
     }
     // 依赖因子：本行条件的读数；兜底行取全角色特判分支的并集
@@ -1399,7 +1444,7 @@ ${FACTOR_ORDER.map(f => `<span class="chip" data-d="${f}">${f}</span>`).join('')
 <div class="tip">
 规则：分支名（自定义规则命中特判时）或 通用（未命中任何特判）。角色名前缀（<code>钟离-武神</code> → <code>武神</code>）已剥掉，旁边就是角色列。<br>
 <b>规则名带括号后缀的</b>（如 <code>高命（6命）</code>、<code>高配（充能40）</code>）：artis.js 里的标题是写死的字符串，命座或武器不同时返回的是<b>同一个名字、不同权重</b>，直接列出来会像重复行。后缀是本表加的区分标记——能按命座切开就标命座区间，切不开就标那套权重与众不同的读数。<br>
-触发条件：由 artis.js 的 if 树符号执行还原，「或」表示多条等价路径。<b>兜底行</b>指所有特判都没命中时走的路径，条件是那些特判条件的反面。权重来源：分支内权重=artis.js 显式给出；默认表原值=兜底时直接取 usefulAttr；内置基准=artis.js 手写了一整套兜底权重、不查默认表。<br>
+触发条件：只写命中这条规则的 if 条件。artis.js 从上往下跑，后面的分支会 <code>title = []</code> 清空重写标题（后面优先），所以不再罗列「没命中哪些 if」；标题靠 <code>push</code> 叠加的组合规则（如 专武|高命）例外，要写明没命中的分支才不会和单名撞条件。「或」表示多条等价路径。<b>兜底行</b>指所有特判都没命中时走的路径，条件是那些特判条件的反面。权重来源：分支内权重=artis.js 显式给出；默认表原值=兜底时直接取 usefulAttr；内置基准=artis.js 手写了一整套兜底权重、不查默认表。<br>
 生成器：tools/gen_artis_table.ts。静态解析 if 树还原条件文字，动态执行规则函数实测权重，两边按（规则名, 权重）配对校验；本页由该脚本生成，请勿手改。
 </div>
 </details>`
@@ -1417,8 +1462,18 @@ ${FACTOR_ORDER.map(f => `<span class="chip" data-d="${f}">${f}</span>`).join('')
       name: s.name, label: `${c.abbr}-${s.name}`, cond: s.cond, weights: s.weights, isBase: s.isBase, deps: s.deps
     }))
   }
-  const rubricJson = { keys: KEYS, rubrics: scenarioMap }
-  writeFileSync(join(ROOT, 'src', 'gateway', 'miao', 'rubrics.json'), JSON.stringify(rubricJson), 'utf-8')
+  // 一行一条规则，方便以后 git diff：改了哪条规则就只亮哪一行。
+  // 标准 indent=2 会把权重数组的 10 个数字拆成 10 行，整份文件近 5000 行，反而难对比。
+  const jsonLines = ['{', `  "keys": ${JSON.stringify(KEYS)},`, '  "rubrics": {']
+  const ids = Object.keys(scenarioMap)
+  ids.forEach((id, i) => {
+    const list = scenarioMap[id]
+    jsonLines.push(`    ${JSON.stringify(id)}: [`)
+    list.forEach((r, j) => jsonLines.push(`      ${JSON.stringify(r)}${j < list.length - 1 ? ',' : ''}`))
+    jsonLines.push(`    ]${i < ids.length - 1 ? ',' : ''}`)
+  })
+  jsonLines.push('  }', '}')
+  writeFileSync(join(ROOT, 'src', 'gateway', 'miao', 'rubrics.json'), jsonLines.join('\n') + '\n', 'utf-8')
   console.log(`规则 JSON：${Object.keys(scenarioMap).length} 个角色已写入 src/gateway/miao/rubrics.json`)
 
   /* ---------------- 校验报告 ---------------- */
