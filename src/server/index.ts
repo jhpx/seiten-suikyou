@@ -29,7 +29,7 @@ import type { MiddlewareHandler } from 'hono'
    漏掉的话 Weapon.get() 会莫名返回 false。别的模块虽然也会间接引到，显式写在这儿更保险。 */
 import '../index.ts'
 import { openDb } from '../config/db.ts'
-import { accountView, countAccounts, createIngestService, listAccounts, uidStats } from '../service/account.service.ts'
+import { accountView, countAccounts, createIngestService, deleteCharacterScores, listAccounts, uidStats } from '../service/account.service.ts'
 import { createHealthService } from '../service/health.service.ts'
 import type { FetchImpl } from '../service/account.service.ts'
 import { characterDamage, weightFilterOptions, listRubrics, selectRubric } from '../service/character.service.ts'
@@ -92,7 +92,8 @@ export function createApp ({
       list: () => listAccounts(db),
       count: () => countAccounts(db),
       view: (uid, locale) => accountView(db, uid, locale),
-      ysinScores: (uid) => accountYsinScores(db, uid)
+      ysinScores: (uid) => accountYsinScores(db, uid),
+      deleteScores: (uid, avatarIds) => deleteCharacterScores(db, uid, avatarIds)
     },
     characters: {
       damage: (uid, avatarId) => characterDamage(db, uid, avatarId),

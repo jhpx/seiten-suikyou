@@ -8,7 +8,8 @@
  * 其下的 /characters/:avatarId/damage、/characters/:avatarId/simulator；抓取挂成动作子资源 /refresh。
  *
  * `:uid{[0-9]+}` 把动态段限死数字：非数字的路径根本匹配不上（直接 404），
- * 端点里就不用再校验一遍 id 合不合法。也正因为参数都在 URL 里，没有任何接口需要请求体。
+ * 端点里就不用再校验一遍 id 合不合法。uid 和语言一律走 URL；只有结构化参数
+ * （配装、评分规则、待删名单）才放请求体。
  *
  * 限流档位写在每条路由自己的中间件上：read = 只读库；fetch = 会联网打 enka，最紧；
  * 不挂 = 不限（探活与元信息）。
@@ -36,6 +37,9 @@ export function mountRoutes (app: Hono, ctx: ApiContext, guard: Guard): void {
 
   /* 唯一会联网写库的接口，走抓取档 */
   app.post('/api/accounts/:uid{[0-9]+}/refresh', guard('fetch'), account.refresh(ctx))
+
+  /* 删除 7 天前的角色评分数据：只写本地库、不联网，走只读档 */
+  app.post('/api/accounts/:uid{[0-9]+}/characters/delete', guard('read'), account.deleteScores(ctx))
 
   app.get('/api/accounts/:uid{[0-9]+}/characters/:avatarId{[0-9]+}/damage',
     guard('read'), character.damage(ctx))

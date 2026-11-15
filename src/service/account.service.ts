@@ -28,6 +28,14 @@ import type { UidStats } from './dto/stats.dto.ts'
 
 export type { AccountSummary, AccountView }
 
+/* 只有 7 天前的评分数据能删。前端画 × 和后端真删都认这一条线，别在两处各算一遍 */
+const STALE_MS = 7 * 24 * 60 * 60 * 1000
+
+/** 删除分界线，ISO UTC 串。now 可传固定时间，方便测试卡 7 天边界 */
+export function staleCutoff (now: Date = new Date()): string {
+  return new Date(now.getTime() - STALE_MS).toISOString()
+}
+
 export function listAccounts (db: Db): AccountSummary[] {
   return repo.listUids(db).map(uid => {
     const acc = repo.loadAccount(db, uid)
@@ -71,14 +79,17 @@ export function uidStats (db: Db): UidStats {
 /** 一整包 → 视图对象（页面/接口的最终形状），内部把 materialize + 打分 + 本地化串起来。
  *  不认识的角色（miao 元数据里没有该 avatarId）收进 `skipped` 而不是整包失败 —— 新角色先于 miao 更新是常态。
  *  fetchedAt 是 UID 级（= 上次同步 enka，通常取 fetch_log 最新一条）；角色各自的在 shapeCharacter 里出。 */
-export function buildAccountView ({ account, locale = i18n.DEFAULT_LOCALE, fetchedAt = null, rubricByAvatar = {} }: {
+export function buildAccountView ({ account, locale = i18n.DEFAULT_LOCALE, fetchedAt = null, rubricByAvatar = {}, now = new Date() }: {
   account: AccountDbo | null
   locale?: string
   fetchedAt?: string | null
   /** 每个头像选中的评分规则名（按 avatarId 索引）；没出现的角色 = 用 miao 自动选 */
   rubricByAvatar?: Record<number, string | null>
+  /** 算「7 天前」用的当前时刻；不传就取系统时间 */
+  now?: Date
 }): AccountView {
   const loc = i18n.resolveLocale(locale)
+  const cutoff = staleCutoff(now)
   const avatars: Array<ReturnType<typeof shapeCharacter>> = []
   const skipped: Array<number | null> = []
   for (const ch of account?.characters || []) {
@@ -91,7 +102,9 @@ export function buildAccountView ({ account, locale = i18n.DEFAULT_LOCALE, fetch
     const mark = weights
       ? scoreWithWeights(profile, weights, sel) as MarkDetail
       : ArtisMark.getMarkDetail(profile, true) as MarkDetail
-    avatars.push(shapeCharacter(ch, profile, mark, loc))
+    /* 库里的时间是 ISO UTC，字典序比就够了。没有时间的角色一律当不可删 */
+    avatars.push(shapeCharacter(ch, profile, mark, loc,
+      Boolean(ch.fetchedAt && ch.fetchedAt < cutoff)))
   }
   return {
     locale: loc,
@@ -135,6 +148,26 @@ export function accountView (db: Db, uid: number, locale: string): AccountView |
     fetchedAt: repo.lastFetch(db, uid)?.fetchedAt || null,
     rubricByAvatar
   })
+}
+
+/* ───────────────────────── 删除过期的角色评分数据 ───────────────────────── */
+
+/** 实际删掉的 id，和「点了但没删」的 id */
+export interface DeleteScoresResult {
+  deleted: number[]
+  skipped: number[]
+}
+
+/**
+ * 只删 7 天前的评分数据。判据在服务端算，前端给什么名单都不能越线 —— 绕开页面直接调接口也一样。
+ * 删的是本地这份评分缓存，游戏里的角色不受影响；想再看把角色放回展柜刷新即可。
+ * 库里没这个账号 → null，由控制器回 404。
+ */
+export function deleteCharacterScores (db: Db, uid: number, avatarIds: number[], now: Date = new Date()): DeleteScoresResult | null {
+  if (!repo.loadAccount(db, uid)) return null
+  const deleted = repo.deleteStaleCharacters(db, uid, avatarIds, staleCutoff(now))
+  const gone = new Set(deleted)
+  return { deleted, skipped: [...new Set(avatarIds)].filter(id => !gone.has(id)) }
 }
 
 /* ───────────────────────── 抓取用例（refresh 路由） ───────────────────────── */

@@ -44,9 +44,9 @@ id 全局唯一，也不会随译名变。首页卡片 28×38px、模拟器 40px
 **角色头像同理**：`character/thumbs/<avatarId>/face.webp`，196px（目录形状照圣遗物：id 当文件夹、
 文件名说清是哪张）。face 原图站内只有「小图」这一个
 用途（首页卡片画到 107px、模拟器圆框 96px），明细页立绘走 splash —— 所以原件不必进仓库，
-只拷 splash、头像由 tools/gen_flower.py 直接从 miao-plugin 取。
+只拷 splash、头像由 tools/gen_thumbs.py 直接从 miao-plugin 取。
 
-三类小图的生成入口都是 tools/gen_flower.py —— 同步完发现新套装 / 新武器 / 新角色就跑一次补图；
+三类小图的生成入口都是 tools/gen_thumbs.py —— 编排器在 assets 之后紧接着自动跑这一步；
 `python tools/sync.py --check` 会分别报三类缺图。
 """
 import argparse
@@ -94,7 +94,7 @@ TRAVELER_ELEMS = ["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"]
 角色要拷哪些图 —— 与 src/service/assembler/character.assembler.ts 的 charImgs() 一一对应。
 
 只拷 splash：face.webp 由本地预处理件 character/thumbs/<avatarId>/face.webp 顶替，
-原件留在 miao-plugin 里给 gen_flower.py 当母版；card/banner 页面不用。
+原件留在 miao-plugin 里给 gen_thumbs.py 当母版；card/banner 页面不用。
 
 talent-e / talent-q 是**可选**的：miao 的规则是「哪个命座提升这个天赋就用哪个命座图标，
 否则才用 talent-{e,q}.webp」，所以绝大多数角色目录里根本没有这俩文件（121/126 都没有）。

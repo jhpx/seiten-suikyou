@@ -1,6 +1,6 @@
 # 多语言文案同步报告
 
-- 同步时间：2026-11-03T00:29:31
+- 同步时间：2026-11-15T22:41:15
 - 名字主源：`EnkaNetwork/API-docs store/gi/{locs,avatars,weapons,relics}.json`（原样复制）
 - 部件名来源：`gitlab.com/Dimbreath/AnimeGameData（TextMap，只取部件名）`（enka 不收录部件名）
 - 语言：简体中文、繁體中文、English、日本語、한국어
@@ -10,7 +10,7 @@
 | 文件 | 大小 | 来源 | 处理方式 |
 |---|---|---|---|
 | `locs.json` | 257 KB | enka | **原样** |
-| `avatars.json` | 352 KB | enka | **原样** |
+| `avatars.json` | 356 KB | enka | **原样** |
 | `weapons.json` | 158 KB | enka | **原样** |
 | `relics.json` | 696 KB | enka | **原样** |
 | `slots.json` | 1 KB | 手写 | 5 个部位名 |
@@ -19,7 +19,7 @@
 | `textmap/en.json` | 151 KB | Dimbreath TextMap | 提取 |
 | `textmap/ja.json` | 137 KB | Dimbreath TextMap | 提取 |
 | `textmap/ko.json` | 150 KB | Dimbreath TextMap | 提取 |
-| **合计** | **2154 KB** | | |
+| **合计** | **2158 KB** | | |
 
 条数：套装 65、角色 156、武器 256、部件归属 4245、部件名 hash 4185。
 
@@ -46,15 +46,16 @@
 
 ## 四、缓存状态
 
-- 全部为本轮新下载或 7 天内的新鲜缓存。
-- 想强制重下（怀疑上游更新了）：`python tools/sync_i18n.py --refresh`。
+- 下载前逐个查了上游文件最后改动时间，没更新的直接用 `.tmp/i18n-src/` 的缓存。
+- 上游时间查不到时才按 7 天缓存期兜底。
+- 想强制全下：`python tools/sync_i18n.py --refresh`。
 
 ## 五、怎么复现
 
 ```bash
 # 原始大文件缓存在 .tmp/i18n-src/（已被 git 忽略），只有产物进仓库
 python tools/sync_i18n.py
-# 国内直连不通时（enka 在 raw.githubusercontent、TextMap 在 gitlab）
+# enka 的 GitHub raw 直连不通时（gitlab 直连通常可用）
 I18N_PROXY=socks5h://127.0.0.1:4080 python tools/sync_i18n.py
 ```
 

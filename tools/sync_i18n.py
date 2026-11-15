@@ -19,6 +19,13 @@
 `ReliquaryExcelConfigData`（哪些 hash 算部件名），**只在构建期用，不落 vendor** ——
 运行时靠玩家接口给的 `nameTextMapHash` 直接查 `textmap/*.json`。
 
+下载前先确认「上游这文件动过没动」
+------------------------------------
+拿本地缓存的下载时间跟上游文件最后改动时间比：本地比上游晚，就说明这份缓存不旧，
+直接跳过下载；上游有新改动才重下。两个源都不给 Last-Modified，但各自的 commits
+接口能按文件查到最后一次提交时间，一次请求几百字节，不用下 43 MB。
+查不到时间才按 CACHE_TTL_DAYS 兜底；`--refresh` 无视判断强制全下。
+
 两个数据源，各取它权威的地方
 ----------------------------
 1. enka `store/gi/`（**名字主源**）：它跟着 enka 线上口径走，新角色/新套装一上线就有。
@@ -47,6 +54,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".tmp" / "i18n-src"          # 原始大文件缓存（.tmp 已被 git 忽略）
@@ -98,14 +106,25 @@ SLOTS = {
     "5": {"chs": "理之冠", "cht": "理之冠", "en": "Circlet of Logos", "ja": "理の冠", "ko": "이성의 왕관"},
 }
 
-# 缓存有效天数。超期就重下；重下失败才退回旧缓存，并在报告里写明它的年龄。
+# 查「上游某个文件最后一次改动」的接口。path 里的 / 要编码成 %2F，
+# 不然会被当成路径层级。两个接口都只要 per_page=1，返回几百字节。
+GITLAB_COMMITS = ("https://gitlab.com/api/v4/projects/Dimbreath%2FAnimeGameData"
+                  "/repository/commits?path={path}&ref_name=master&per_page=1")
+GITHUB_COMMITS = ("https://api.github.com/repos/EnkaNetwork/API-docs"
+                  "/commits?path={path}&per_page=1")
+
+# 只在「上游时间查不到」时兜底：这时没法确认文件变没变，按天数保守重下。
 CACHE_TTL_DAYS = 7
 
 
 # ----------------------------------------------------------------- 下载
 
-def curl(url: str, dest: Path, proxy: str | None = None, timeout: int = 900) -> bool:
-    cmd = ["curl", "-sL", "--fail", "--max-time", str(timeout)]
+def curl(url: str, dest: Path, proxy: str | None = None, timeout: int = 1800) -> bool:
+    # 慢可以等，卡死不等：连续 120 秒低于 1 KB/s 才算断。43 MB 的 TextMap 在百来 KB/s
+    # 的链路上要跑好几分钟，固定短超时会把正常下载掐断。
+    # -C -：dest 里已有半截就接着下（上游支持 Range），别每次从头来。
+    cmd = ["curl", "-sL", "--fail", "--max-time", str(timeout),
+           "--speed-limit", "1024", "--speed-time", "120", "-C", "-"]
     if proxy:
         cmd += ["--proxy", proxy]
     cmd += ["-o", str(dest), url]
@@ -113,20 +132,53 @@ def curl(url: str, dest: Path, proxy: str | None = None, timeout: int = 900) -> 
     return r.returncode == 0 and dest.exists() and dest.stat().st_size > 0
 
 
+def upstream_mtime(api_url: str, attempts: list[str | None]) -> float | None:
+    """问上游：这个文件最后一次改动是什么时候（Unix 秒）；问不到返回 None。
+
+    GitLab 给 committed_date，GitHub 给 commit.committer.date，都是带时区的 ISO 串。
+    返回 None 时调用方按缓存天数兜底，别把「查不到」当成「没更新」。
+    """
+    for p in attempts:
+        cmd = ["curl", "-sS", "--fail", "--max-time", "20"]
+        if p:
+            cmd += ["--proxy", p]
+        cmd += [api_url]
+        r = subprocess.run(cmd, capture_output=True)
+        if r.returncode != 0:
+            continue
+        try:
+            rows = json.loads(r.stdout)
+            if not rows:
+                return None
+            row = rows[0]
+            stamp = row.get("committed_date") or row["commit"]["committer"]["date"]
+            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 def age_days(dest: Path) -> float:
     return (time.time() - dest.stat().st_mtime) / 86400
 
 
-def fetch(url: str, name: str, attempts: list[str | None], refresh: bool) -> tuple[Path, float]:
+def fetch(url: str, name: str, attempts: list[str | None], refresh: bool,
+          api_url: str | None = None) -> tuple[Path, float]:
     """按顺序试 attempts（`None` = 直连，字符串 = 代理）。返回 (路径, 文件年龄天数)。
 
-    缓存过期仍会先下载；下载全失败才退回旧缓存（并且把年龄交出去写进报告，
-    不许「悄悄用三个月的旧表」）。
+    本地缓存的下载时间晚于上游最后改动时间就跳过（年龄记 0，表示已确认不旧）；
+    上游时间查不到才按 CACHE_TTL_DAYS 兜底。下载全失败才退回旧缓存，把年龄交出去
+    写进报告，不许「悄悄用旧表」。轮内失败留着半截给下一个通道续传，整轮都失败才清掉。
     """
     dest = CACHE / name
     have = dest.exists() and dest.stat().st_size > 0
-    if have and not refresh and age_days(dest) < CACHE_TTL_DAYS:
-        return dest, age_days(dest)
+    if have and not refresh:
+        changed = upstream_mtime(api_url, attempts) if api_url else None
+        if changed is not None and dest.stat().st_mtime >= changed:
+            print(f"  跳过 {name}（上游没更新）")
+            return dest, 0.0
+        if changed is None and age_days(dest) < CACHE_TTL_DAYS:
+            return dest, age_days(dest)
 
     # 先落到 .part 再改名：下到一半被掐断时，旧缓存还在，不会被半截文件顶掉
     tmp = dest.with_name(dest.name + ".part")
@@ -134,15 +186,15 @@ def fetch(url: str, name: str, attempts: list[str | None], refresh: bool) -> tup
         where = "直连" if p is None else p
         sys.stdout.write(f"  下载 {name}（{where}）… ")
         sys.stdout.flush()
-        # 直连只给 60 秒：国内是「连得上但不给数据」，等满 900 秒纯浪费
-        if curl(url, tmp, p, 60 if p is None else 900):
+        if curl(url, tmp, p):
             tmp.replace(dest)
             print(f"{dest.stat().st_size / 1024:.0f} KB")
             return dest, 0.0
-        print("失败")
-        if tmp.exists():
-            tmp.unlink()
+        print("失败，留着半截给下一个通道接着下")
 
+    # 整轮都失败才清掉：上游可能已经换版本，跨运行拼旧半截会得到坏 JSON。
+    if tmp.exists():
+        tmp.unlink()
     if have:
         print(f"  [警告] {name} 下载全失败，退回缓存（已 {age_days(dest):.0f} 天，可能落后游戏版本）")
         return dest, age_days(dest)
@@ -353,8 +405,9 @@ def build_report(meta: dict, counts: dict, audit_res: dict, locales: list[str],
         L.append("")
         L.append("先换代理/网络，再 `python tools/sync_i18n.py --refresh`。")
     else:
-        L.append(f"- 全部为本轮新下载或 {CACHE_TTL_DAYS} 天内的新鲜缓存。")
-        L.append("- 想强制重下（怀疑上游更新了）：`python tools/sync_i18n.py --refresh`。")
+        L.append("- 下载前逐个查了上游文件最后改动时间，没更新的直接用 `.tmp/i18n-src/` 的缓存。")
+        L.append(f"- 上游时间查不到时才按 {CACHE_TTL_DAYS} 天缓存期兜底。")
+        L.append("- 想强制全下：`python tools/sync_i18n.py --refresh`。")
 
     L += [
         "",
@@ -363,7 +416,7 @@ def build_report(meta: dict, counts: dict, audit_res: dict, locales: list[str],
         "```bash",
         "# 原始大文件缓存在 .tmp/i18n-src/（已被 git 忽略），只有产物进仓库",
         "python tools/sync_i18n.py",
-        "# 国内直连不通时（enka 在 raw.githubusercontent、TextMap 在 gitlab）",
+        "# enka 的 GitHub raw 直连不通时（gitlab 直连通常可用）",
         "I18N_PROXY=socks5h://127.0.0.1:4080 python tools/sync_i18n.py",
         "```",
         "",
@@ -391,29 +444,35 @@ def main() -> int:
         return 2
 
     refresh = args.refresh or os.environ.get("I18N_REFRESH") == "1"
-    # 显式给了 I18N_PROXY 就只走代理 —— 国内直连 gitlab / raw.githubusercontent 会一直挂着，
-    # 先试直连等于白等十几分钟。没给才「直连 → 本地那台代理」依次试。
+    # 显式给了 I18N_PROXY 就只走代理。没给就「直连 → 本地那台代理」依次试：
+    # raw.githubusercontent 直连在 TLS 握手就断；gitlab.com 直连可用且比代理快。
     explicit = os.environ.get("I18N_PROXY")
     attempts: list[str | None] = [explicit] if explicit else [None, "socks5h://127.0.0.1:4080"]
     CACHE.mkdir(parents=True, exist_ok=True)
+    # 上次被打断留下的半截文件一律丢掉：上游可能已更新，跨运行续传会拼出坏 JSON。
+    for leftover in CACHE.glob("*.part"):
+        leftover.unlink()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     REPORT.parent.mkdir(parents=True, exist_ok=True)
 
     cache_ages: dict[str, float] = {}
 
-    print("① 拉 enka store/gi（角色 / 武器 / 套装 / 词条名）")
+    print("① enka store/gi（角色 / 武器 / 套装 / 词条名）")
     for name, what in ENKA_FILES.items():
-        _p, age = fetch(ENKA_GI.format(name.replace(".json", "")), name, attempts, refresh)
+        api = GITHUB_COMMITS.format(path=quote(f"store/gi/{name}", safe=""))
+        _p, age = fetch(ENKA_GI.format(name.replace(".json", "")), name, attempts, refresh, api)
         cache_ages[name] = age
         print(f"     {name}：{what}")
 
-    print("② 拉 Dimbreath（部件名允许清单 + TextMap，单语言 43 MB）")
-    _p, age = fetch(f"{DIMBREATH}/ExcelBinOutput/{ALLOWLIST_FILE}", ALLOWLIST_FILE, attempts, refresh)
+    print("② Dimbreath（部件名允许清单 + TextMap，单语言 43 MB）")
+    api = GITLAB_COMMITS.format(path=quote(f"ExcelBinOutput/{ALLOWLIST_FILE}", safe=""))
+    _p, age = fetch(f"{DIMBREATH}/ExcelBinOutput/{ALLOWLIST_FILE}", ALLOWLIST_FILE, attempts, refresh, api)
     cache_ages[ALLOWLIST_FILE] = age
     for code, suffix, _lk, _n in LOCALES:
         if code not in locales:
             continue
-        p, age = fetch(TEXTMAP_URL.format(suffix=suffix), f"TextMap_Medium{suffix}.json", attempts, refresh)
+        api = GITLAB_COMMITS.format(path=quote(f"TextMap/TextMap_Medium{suffix}.json", safe=""))
+        p, age = fetch(TEXTMAP_URL.format(suffix=suffix), f"TextMap_Medium{suffix}.json", attempts, refresh, api)
         cache_ages[p.name] = age
 
     print("③ 提取")

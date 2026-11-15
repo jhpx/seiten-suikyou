@@ -5,16 +5,19 @@
  * 的 ProfileDmg」和「我方的 calcDamage」，逐条 diff 为空后才把数值落到这里。
  * 取 1 位小数硬断言 —— 公式或数据变了必须 fail，逼人确认是上游变了还是我们搬错了。
  *
- * 四个用例各管一种形状：
+ * 前五节各管一种形状：
  *   胡桃      常规攻击流：半血被动火伤 + 护摩生命转攻击 + 蒸发反应系数 + 魔女4 的套装加成
  *   可莉      命座参数条目（cons 过滤 + params 开关）与固定值条目（basic 模式 dmg(555)）
- *   瓦列里    没配 calc.js 的角色 → null，且不许抛
+ *   无伤害表  没配 calc.js 的角色 → null，且不许抛
  *   旅行者火  旅行者按元素分目录的 calc.js + 天赋多段值（a3 的 [低空, 高空] 对）+ 夜魂
  *   坎蒂丝    带 unit 的条目（「Q提升普攻伤害」只有 avg、单位是 '%'）
  *
  * ⚠️ 套装效果必须进 buff 列表：要给 `artis.sets` 平表（给 Artis 实例内核认不出套装），
  *    否则伤害也少算套装加成。基线里「炽烈的炎之魔女4」「绝缘之旗印4」两行是哨兵，别删。
  */
+import { existsSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { Attr, Character } from '../src/index.ts'
 import { calcDamage } from '../src/gateway/miao/damage.ts'
 import { toMiaoProfile } from '../src/gateway/miao/materialize.ts'
@@ -90,9 +93,19 @@ eq(klee && klee.entries.map((e) => ({ title: e.title, dmg: num(e.dmg), avg: num(
 eq(klee?.createdBy, '喵喵 & 冰翼', 'calc.js 署名')
 eq(klee?.buffs?.length, 5, 'buff 条数（含魔女4）')
 
-console.log('\n=== 3. 瓦列里：没有 calc.js 的角色 → null 且不抛 ===')
-const waley = await calcDamage(mkProfile('瓦列里', { name: '护摩之杖', affix: 1, level: 90 }))
-eq(waley, null, '算不出就是 null')
+console.log('\n=== 3. 没有 calc.js 的角色 → null 且不抛 ===')
+/* 别写死角色名：上游随时会给实装角色补上伤害表，写死的下次同步就挂。
+   旅行者 / 空 / 荧按元素分子目录放 calc.js，顶层看不到，要排除。 */
+const charDir = fileURLToPath(new URL('../vendor/miao/resources/meta-gs/character/', import.meta.url))
+const noRuleName = readdirSync(charDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && !['旅行者', '空', '荧'].includes(d.name))
+  .map((d) => d.name)
+  .find((name) => !existsSync(join(charDir, name, 'calc.js')) && Character.get(name))
+eq(noRuleName !== undefined, true, '还有没配伤害表的角色（全配齐了这条边界就没了，可以删用例）')
+if (noRuleName) {
+  const noRule = await calcDamage(mkProfile(noRuleName, { name: '护摩之杖', affix: 1, level: 90 }))
+  eq(noRule, null, `${noRuleName} 算不出就是 null`)
+}
 
 console.log('\n=== 4. 旅行者（火）：按元素分目录的 calc.js + 夜魂 ===')
 const traveler = await calcDamage(mkTraveler())

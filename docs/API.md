@@ -32,7 +32,7 @@
 | 资源名复数 | `/api/accounts`、`/api/accounts/:uid/characters/:avatarId/damage` |
 | 动态段只收数字 | `:uid`、`:avatarId` 写成 `:uid{[0-9]+}`，非数字**匹配不上路由**，直接 `404 not_found`（不会走到业务校验） |
 | 语言走 query | `?locale=chs`，不传或传错退回默认语言 |
-| 请求体 | 绝大多数接口无 body，参数从 URL 取。唯一两个收 JSON body 的是 `POST …/simulator` 与 `POST …/rubric`（结构化对象不适合塞 URL） |
+| 请求体 | 绝大多数接口无 body，参数从 URL 取。收 JSON body 的只有 `POST …/simulator`、`POST …/rubric`、`POST …/characters/delete`（结构化对象不适合塞 URL） |
 
 ### 1.3 语言参数 `locale`
 
@@ -47,7 +47,7 @@
 | 档 | 用在哪些接口 | 默认限额（每分钟） | 命中返回 |
 |---|---|---|---|
 | `fetch` | `POST /api/accounts/:uid/refresh`（另加全局总闸 `fetchAll` 30） | 每 IP 20 | `429` + `Retry-After` |
-| `read` | `GET /api/accounts`、`/api/accounts/:uid`、`/api/accounts/:uid/ysin`、`/api/accounts/:uid/characters/:avatarId/damage`、`/api/accounts/:uid/characters/:avatarId/ysin` | 每 IP 300 | `429` + `Retry-After` |
+| `read` | `GET /api/accounts`、`/api/accounts/:uid`、`/api/accounts/:uid/ysin`、`/api/accounts/:uid/characters/:avatarId/damage`、`/api/accounts/:uid/characters/:avatarId/ysin`，以及 `POST …/characters/delete`（只写本地库、不联网） | 每 IP 300 | `429` + `Retry-After` |
 | `none` | `/api/meta`、`/api/health`、`/api/region`、`/api/stats` | 不限（状态探针被限会误报故障） | — |
 
 静态页与素材图**故意不限流**。本地调试可加 `--no-rate-limit` 关掉。
@@ -81,9 +81,12 @@
 | GET | `/api/accounts/:uid` | 一个账号的完整视图 |
 | GET | `/api/accounts/:uid/ysin` | 账号级 YSIN 分数摘要（首页卡片用） |
 | GET | `/api/accounts/:uid/characters/:avatarId/damage` | 单个角色的伤害计算 |
+| GET | `/api/accounts/:uid/characters/:avatarId/simulator` | 模拟比对的可选装备目录 |
+| POST | `/api/accounts/:uid/characters/:avatarId/simulator` | 按改后配装重算面板与伤害（请求体 `SimRequest`） |
 | GET | `/api/accounts/:uid/characters/:avatarId/ysin` | YSIN 独立评分板块：全流派一次给齐 |
 | GET | `/api/accounts/:uid/characters/:avatarId/rubrics` | 该角色可用的 miao 评分规则 + 当前选中项 |
 | POST | `/api/accounts/:uid/characters/:avatarId/rubric` | 选 / 清一个评分规则（请求体 `{ rubric }`） |
+| POST | `/api/accounts/:uid/characters/delete` | 删除 7 天前的角色评分数据（请求体 `{ avatarIds }`） |
 | POST | `/api/accounts/:uid/refresh` | 从 enka 抓一份新的并入库 |
 
 YSIN 总开关由 `src/config/constants.ts` 的 `DEFAULT_YSIN_ENABLED` 控制（改完重启服务）。改成 `false` 后 `/api/meta` 的 `ysinEnabled` 为 `false`，前端读到它就默认不画首页的 YSIN 评分口径按钮、YSIN 排序项和明细页的 YSIN 板块，也不发那两条请求。**上表两条 YSIN 接口照常提供**，直接访问照样返回数据 —— 开关只管前端默认展示，不砍接口。
@@ -396,6 +399,31 @@ uid 使用统计。**只读 `fetch_log`（抓取账本）现算，不改任何�
 
 ---
 
+### 2.11 `POST /api/accounts/:uid/characters/delete` —— 删除过期的角色评分数据
+
+只删**数据时间在 7 天前**的角色评分数据（连该角色的武器、圣遗物行一起删）。判据在服务端按
+`character.fetched_at` 现算：`GET /api/accounts/:uid` 返回的每个 `avatars[]` 带 `deletable`
+布尔，前端据此画 ×；前端传什么名单都不会越过这条线。删的是本地这份评分缓存，
+游戏里的角色不受影响，想再看把角色放回展柜刷新即可。
+
+**请求体：**
+```jsonc
+{ "avatarIds": [10000016, 10000003] }
+```
+
+**响应 `data`：**
+```jsonc
+{ "deleted": [10000003], "skipped": [10000016] }
+```
+`deleted` 是实际删掉的 id（按请求顺序），`skipped` 是点名了但没删的（数据还新，或库里本来就没有）。
+
+**错误：**
+- `400 bad_uid` — uid 格式不对；
+- `400 bad_body` — 请求体不是 JSON，或 `avatarIds` 不是非空正整数数组；
+- `404 no_data` — 库里没有该 uid。
+
+---
+
 ## 三、关键响应结构（节选）
 
 ### 3.1 `AvatarView`（数组项，2.4 `avatars[]`）
@@ -408,10 +436,10 @@ uid 使用统计。**只读 `fetch_log`（抓取账本）现算，不改任何�
 | `elem` / `elemText` / `elemBg` / `elemIcon` | 元素 key / 元素名 / 元素底图 / 元素图标（响应里的相对路径 `assets/...`） |
 | `splash` / `imgs` | 立绘及命座、天赋图（相对路径 `assets/...`）。上游没给立绘的角色（奇偶·男/女）**不输出** `splash`，前端拿到空值就不铺图 |
 | `imgs.cons1~6` / `imgs.e` / `imgs.q` | 命座与天赋图标。普通角色是 `assets/meta-gs/character/<角色名>/icons/cons-N.webp`；**主角（旅行者 / 空 / 荧）按元素分目录**：`assets/meta-gs/character/旅行者/<元素>/icons/cons-N.webp` —— 上游把三种叫法的图标都收在 `旅行者/` 下按七元素拆开，`空/` 和 `荧/` 自己的目录里只有 `imgs/splash.webp`，按角色名拼必然 404。元素取**运行时解析出来的那个**（`profile.elem`，从技能表推），miao 静态表里主角的 `elem` 是 `multi`，拿它拼同样 404。`e` / `q` 有两条路：命座提升该天赋时（miao 的 `talentCons`，主角是 e←5、q←3）直接复用对应命座图的 URL，否则用同目录的 `icons/talent-e.webp`。**上游没给美术资源的角色，这组字段直接不输出**：奇偶·男性 / 女性（`avatarId` 10000117 / 10000118，4 星人偶）目录里只有 `icons/talent-e.webp` 和 `talent-q.webp`，`splash` 与 `cons1~6` 硬拼就是 7 个 404 —— 所以按 avatarId 列进 `CHAR_WITHOUT_ART`，命中就不给这两组，前端 `setBg` 没图不铺、命座整块不画（天赋 e/q 是真图，照旧给） |
-| `imgs.face` | 头像小图 `assets/meta-gs/character/thumbs/<avatarId>/face.webp`（缩到 **196px**、不裁边），给**首页两种卡片（画到 107px）和模拟器 96px 圆框**用。本地预处理件，生成入口 `tools/gen_flower.py`；目录形状照圣遗物：**id 当文件夹、文件名说清是哪张**，id 不用中文名（官方改译名换不掉）。原图那份 `imgs/face.webp` 已删（全站只当小图用），所以**拿不到 `avatarId` 时这个字段不输出**（不拼假路径），前端 `imgs.face \|\| imgs.splash` 自然退回立绘。`imgs` 里还有 `splash`（上游原图，明细页立绘按 1400px 宽摆，必须用原图）、`cons1~6`、`talent-e/q`、`a`；`imgs.card` / `imgs.banner` 已移除（前端从未引用） |
+| `imgs.face` | 头像小图 `assets/meta-gs/character/thumbs/<avatarId>/face.webp`（缩到 **196px**、不裁边），给**首页两种卡片（画到 107px）和模拟器 96px 圆框**用。本地预处理件，生成入口 `tools/gen_thumbs.py`；目录形状照圣遗物：**id 当文件夹、文件名说清是哪张**，id 不用中文名（官方改译名换不掉）。原图那份 `imgs/face.webp` 已删（全站只当小图用），所以**拿不到 `avatarId` 时这个字段不输出**（不拼假路径），前端 `imgs.face \|\| imgs.splash` 自然退回立绘。`imgs` 里还有 `splash`（上游原图，明细页立绘按 1400px 宽摆，必须用原图）、`cons1~6`、`talent-e/q`、`a`；`imgs.card` / `imgs.banner` 已移除（前端从未引用） |
 | `rarityBg` | 星级底色图（相对路径 `assets/...`） |
 | `weapon` | `{ state:'none'|'unknown'|'ok', itemId, name, nameZh, sName, icon, thumb(相对路径 assets/...), level, affix, promote, star, attrs, desc }` |
-| `weapon.icon` / `weapon.thumb` | 两张图按显示尺寸分：`icon` 是上游原图 `assets/meta-gs/weapon/<类型>/<中文名>/icon.webp`（256px），只给**明细页那张 100px 武器卡**用；`thumb` 是 `assets/meta-gs/weapon/thumbs/<itemId>.webp`（缩到 96px、不裁边，武器原图几乎满格），给**首页卡片 28×38px 和模拟器 40px 小格**用。目录按 itemId 命名，不分武器类型、不用中文名，id 不会重复也不会随译名变。本地预处理件，生成入口 `tools/gen_flower.py`；未装备或查不到武器时两者都是 `null`（前端回退到通用类型图） |
+| `weapon.icon` / `weapon.thumb` | 两张图按显示尺寸分：`icon` 是上游原图 `assets/meta-gs/weapon/<类型>/<中文名>/icon.webp`（256px），只给**明细页那张 100px 武器卡**用；`thumb` 是 `assets/meta-gs/weapon/thumbs/<itemId>.webp`（缩到 96px、不裁边，武器原图几乎满格），给**首页卡片 28×38px 和模拟器 40px 小格**用。目录按 itemId 命名，不分武器类型、不用中文名，id 不会重复也不会随译名变。本地预处理件，生成入口 `tools/gen_thumbs.py`；未装备或查不到武器时两者都是 `null`（前端回退到通用类型图） |
 | `weapon.attrs` | `[{ key, label, value }]`：`key` 是标准词条 key（`atkBase` / `atk` / `hp` / `mastery` / `cpct` / `cdmg` / `recharge` …），`label` 是已本地化的官方名（基础攻击力 / 攻击力 / 生命值…），`value` 是显示串（`608` / `49.6%`） |
 | `score` | `{ mark:'204.8', markValue:204.81, markClass:'SS', classTitle, rubricLabel, isDefaultWeight, isCustomWeight }`。`mark` 是分数文本（可直接显示）、`markClass` 是档位；`classTitle` 是 miao 的中文原文（`芙宁娜-通用`，诊断/对拍用），**页面显示用 `rubricLabel`**（同一件事的当前语言版本，如 `Furina-General`）。自动选时 miao 会在标题末尾追加武器/套装适配标签（西风、绝缘4、薙刀…），那只是微调权重、不是角色规则；`rubricLabel` 会剥掉它，归一到规则表里真实存在的那套规则 |
 | `sets` | 圣遗物套装汇总（`[{ setId, name, nameZh, count, icon }]`）。按 `setId` 归属统计，同一套不会裂成两组；**单件也收**（`count: 1`，接口给全量件数，由客户端决定显示哪些），客户端只认 `count >= 2` —— 1 件不激活套装效果，算不上「穿这套」，卡片不列、也不显示图标。`icon` 是**套装代表图**：1 号位（花）裁掉透明边、缩到 96px 的 `1.webp`，放在 `assets/meta-gs/artifact/thumbs/<setId>/`（本地预处理件，不是上游素材）。目录名用 `setId` 而非中文套装名：数字身份不随官方译名变，也和前端筛选／排序用的套装身份一致；`imgs/` 那层是上游原样复制，仍按中文套装名摆。`artifacts[].icon` 才是 `imgs/<套装名>/` 下的 1~5 号部位原图（明细页显示 100px，用原图）。刷取建议里那排 18px 的部位小图不另给字段：前端把 `icon` 的末段换成 `<部位号>.webp`，就能拿到同一 `thumbs/<setId>/` 目录下的预处理件（花就是 1 号，换出来还是自己） |
@@ -514,6 +542,8 @@ uid 使用统计。**只读 `fetch_log`（抓取账本）现算，不改任何�
 | code | HTTP | 含义 |
 |---|---|---|
 | `no_data` | 404 | 库里没有该 uid（需先 refresh） |
+| `bad_uid` | 400 | uid 格式不对 |
+| `bad_body` | 400 | 请求体不是 JSON，或结构不对 |
 | `no_character` | 404 | uid 下没有该 avatarId |
 | `bad_rubric` | 404 | 选了一个该角色不存在的评分规则名 |
 | `not_found` | 404 | 没有这个接口（路径/方法对不上，含动态段不是数字） |

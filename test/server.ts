@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /* 别叫 eq：本文件的 eq() 是断言助手（逐字段比 JSON） */
-import { eq as sqlEq } from 'drizzle-orm'
+import { and, eq as sqlEq } from 'drizzle-orm'
 
 import { startServer } from '../src/server/index.ts'
 import { DEFAULT_YSIN_ENABLED } from '../src/config/constants.ts'
@@ -179,7 +179,7 @@ let chsView = null
        同目录 2~5.webp 是建议面板的部位小图，advice.js 把 1.webp 末段换成部位号来推。 */
     ok(diluc.sets.every((s: any) => /^assets\/meta-gs\/artifact\/thumbs\/\d+\/1\.webp$/.test(s.icon || '')),
       '每个套装都带预处理代表图', JSON.stringify(diluc.sets.map((s: any) => s.icon)))
-    /* 头像同理走预处理件 character/thumbs/<avatarId>/face.webp（196px，见 tools/gen_flower.py）。
+    /* 头像同理走预处理件 character/thumbs/<avatarId>/face.webp（196px，见 tools/gen_thumbs.py）。
        目录形状照圣遗物那套：id 当文件夹、文件名说清是哪张（以后要加圆框版/方卡版就收在同一目录）。
        头像只输出这一张预处理小图。 */
     ok(/^assets\/meta-gs\/character\/thumbs\/\d+\/face\.webp$/.test(diluc.imgs?.face || ''),
@@ -1171,6 +1171,50 @@ console.log('\n=== 15. YSIN 总开关 ===')
   } finally {
     off.server.close()
   }
+}
+
+/* ---------------- 16. 删除 7 天前的评分数据 ---------------- */
+/*
+ * 夹具整体是 2026-09-13 种的，天然全是过期数据；把其中一个角色改成「刚抓的」，
+ * 就能同时验「只删过期的」和「服务端自己再筛一遍，前端点名也不越线」。
+ */
+console.log('\n=== 16. 删除过期的角色评分数据 ===')
+{
+  const view = (await json(`/api/accounts/${UID}?locale=chs`)).data
+  const fresh = view.avatars[0].avatarId
+  const stale = view.avatars[1].avatarId
+  app.db.update(characterT).set({ fetchedAt: new Date().toISOString() })
+    .where(and(sqlEq(characterT.uid, UID), sqlEq(characterT.avatarId, fresh))).run()
+
+  const marked = (await json(`/api/accounts/${UID}?locale=chs`)).data
+  eq(marked.avatars.find((a: any) => a.avatarId === fresh).deletable, false, '刚抓的角色不可删')
+  eq(marked.avatars.find((a: any) => a.avatarId === stale).deletable, true, '7 天前的角色可删')
+
+  const post = (p: string, body: unknown): Promise<Response> => fetch(app.url + p, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  })
+  const delRes = await post(`/api/accounts/${UID}/characters/delete`, { avatarIds: [fresh, stale] })
+  eq(delRes.status, 200, '删除接口返回 200')
+  const del = await readJson(delRes)
+  eq(del.data.deleted, [stale], '只删掉过期的那个')
+  eq(del.data.skipped, [fresh], '新鲜的角色被跳过')
+
+  const after = (await json(`/api/accounts/${UID}?locale=chs`)).data
+  ok(after.avatars.some((a: any) => a.avatarId === fresh), '新鲜角色还在')
+  ok(!after.avatars.some((a: any) => a.avatarId === stale), '过期角色已经不在')
+
+  const again = await readJson(await post(`/api/accounts/${UID}/characters/delete`, { avatarIds: [stale] }))
+  eq(again.data.deleted, [], '再删一次不会重复删')
+
+  const bad1 = await post(`/api/accounts/${UID}/characters/delete`, { avatarIds: [] })
+  eq(bad1.status, 400, '空名单 → 400')
+  eq((await readJson(bad1)).error.code, 'bad_body', '错误码 bad_body')
+  const bad2 = await post(`/api/accounts/${UID}/characters/delete`, { avatarIds: ['x'] })
+  eq(bad2.status, 400, '名单里混字符串 → 400')
+
+  const missing = await post('/api/accounts/999999999/characters/delete', { avatarIds: [fresh] })
+  eq(missing.status, 404, '库里没有的 uid → 404')
+  eq((await readJson(missing)).error.code, 'no_data', '错误码 no_data')
 }
 
 /* ---------------- 收尾 ---------------- */

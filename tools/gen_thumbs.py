@@ -60,10 +60,10 @@ sync assets，直接跑本脚本就行。
 
 用法
 ----
-    python tools/gen_flower.py            # 只补缺图（三类都查）
-    python tools/gen_flower.py --force    # 全部重生成（换尺寸 / 换画质时用）
-    python tools/gen_flower.py --edge 128      # 改圣遗物/武器的边长（默认 96）
-    python tools/gen_flower.py --char-edge 192 # 改头像的边长（默认 196）
+    python tools/gen_thumbs.py            # 只补缺图（三类都查）
+    python tools/gen_thumbs.py --force    # 全部重生成（换尺寸 / 换画质时用）
+    python tools/gen_thumbs.py --edge 128      # 改圣遗物/武器的边长（默认 96）
+    python tools/gen_thumbs.py --char-edge 192 # 改头像的边长（默认 196）
 
 上游新增素材？新套装 / 新武器先 python tools/sync.py assets 把原图拷过来（头像不用，
 脚本直接读 miao-plugin），再跑本脚本补图；`python tools/sync.py --check` 会报出缺哪些缩略图。
@@ -230,7 +230,7 @@ def serve_once(html: str) -> tuple[int, threading.Thread, http.server.ThreadingH
             return super().translate_path(path)
 
         def do_GET(self):
-            if self.path.startswith("/__gen_flower.html"):
+            if self.path.startswith("/__gen_thumbs.html"):
                 body = html.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -279,8 +279,10 @@ def main() -> int:
         name = set_dir.name
         sid = ids.get(name)
         if sid is None:
-            print(f"找不到 setId：{name}（imgs/ 有这个套装，vendor/i18n 却对不上名字）", file=sys.stderr)
-            return 1
+            # i18n 排在补图之后，这里用的是上一轮的 enka 表；上游刚加的套装可能还没进表。
+            # 跳过这一套，别让补图整体失败挡住后面的 i18n，下一轮同步自然补上。
+            print(f"[警告] 跳过 {name}：vendor/i18n 里还没有 setId，等 i18n 同步后重跑补图", file=sys.stderr)
+            continue
         for pos in range(1, 6):
             out_name = f"{pos}.webp"
             src = set_dir / out_name
@@ -316,7 +318,7 @@ def main() -> int:
         out = subprocess.run(
             [str(CHROME), "--headless", "--disable-gpu", "--no-sandbox", "--no-proxy-server",
              "--virtual-time-budget=180000", "--dump-dom",
-             f"http://127.0.0.1:{port}/__gen_flower.html"],
+             f"http://127.0.0.1:{port}/__gen_thumbs.html"],
             capture_output=True, text=True, timeout=400,
         ).stdout
     finally:

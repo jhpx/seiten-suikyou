@@ -190,7 +190,7 @@ export function artifactIcon (setNameZh: string | null | undefined, pos: number)
    ⚠️ 单独放 thumbs/，不塞进 imgs/：imgs 是上游素材的**原样复制**
       （tools/sync_assets.py 全量同步），按上游的中文套装名摆；两层命名不同是有意的。
    ⚠️ 花就是 1 号位，代表图直接用 1.webp；同目录 2~5.webp 是另外四个部位的小图
-      （tools/gen_flower.py 产出）。advice.js 把 1.webp 的末段换成部位号去推，
+      （tools/gen_thumbs.py 产出）。advice.js 把 1.webp 的末段换成部位号去推，
       pos=1 时换出来还是自己。
    ⚠️ 明细页那些单件部位图仍走 artifactIcon() 的 imgs/ 原图：那边显示 100px，
       96px 的小图会糊。 */

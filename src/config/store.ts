@@ -167,6 +167,19 @@ export function listCharacterIds (db: Conn, uid: number): number[] {
   return characterBo.listCharacterIds(db, uid)
 }
 
+/**
+ * 删掉数据时间早于 cutoff 的角色。只删请求点名、且确实过期的那些，返回实际删掉的 id。
+ * 查和删放在一个事务里：中间别被一次抓取插进来把时间盖新，否则筛出来的名单会失效。
+ */
+export function deleteStaleCharacters (db: Db, uid: number, avatarIds: number[], cutoff: string): number[] {
+  return db.transaction(tx => {
+    const stale = new Set(characterBo.listStaleCharacterIds(tx, uid, cutoff))
+    const targets = [...new Set(avatarIds)].filter(id => stale.has(id))
+    characterBo.deleteCharacters(tx, uid, targets)
+    return targets
+  })
+}
+
 /* 一批角色连武器带圣遗物 —— 固定三条查询（不按角色数 N+1），子行在内存里按 avatarId 分组 */
 function loadCharacters (db: Conn, uid: number, avatarIds: number[]): CharacterDbo[] {
   if (!avatarIds.length) return []

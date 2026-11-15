@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
 """
-同步上游的**唯一入口**：一条命令把三样东西全部更新到最新。
+同步上游的**唯一入口**：一条命令把四步全部跑完。
 
 为什么要有这个
 --------------
-三个脚本各管一摊（`sync_miao` / `sync_i18n` / `sync_assets`），拆分是对的；
-但**「更新上游」是一个动作**，不该让人记住三个入口、自己判断顺序。
+三个同步脚本各管一摊（`sync_miao` / `sync_i18n` / `sync_assets`），再加一个本地补图脚本，
+拆分是对的；但**「更新上游」是一个动作**，不该让人记住几个入口、自己判断顺序。
 上游 miao-plugin 永远比我们新，这个动作会反复执行 —— 一次漏掉，页面上就会出现
-「上游已有、我们还没有」的东西。所以三步必须一起跑。
+「上游已有、我们还没有」的东西。所以四步必须一起跑。
 
-三步的依赖关系（顺序不是随便定的）
-------------------------------------
-1. miao    —— 搬内核代码 + 权重表 + 角色/武器数据到 vendor/，产出 sync-report.md
-2. i18n    —— 提取名字表：角色/武器/套装/词条名来自 enka 的 `store/gi/`（自带上限清单，
-              不依赖第 1 步搬下来的数据），只有**圣遗物部件名**还得从官方 TextMap 取
-              （enka 不收录）。放第 2 步是历史顺序，实际与 miao 无依赖。
-3. assets  —— 全量复制图片。素材目录由上游 miao-plugin 决定，与前两步无数据依赖，
-              放最后纯粹因为它最慢（100MB / 1886 文件），失败时不影响前两步的产物。
+四步的顺序（不是随便定的）
+--------------------------
+1. miao    —— 搬内核代码 + 权重表 + 角色/武器数据到 vendor/，产出 sync-report.md。
+              后面三步都按它的清单/元数据干活，必须最先到位。
+2. assets  —— 全量复制图片素材到 web/assets/（100MB / 1886 文件），全程离线。
+3. thumbs  —— assets 一落地就补三类小图（圣遗物 / 武器 / 头像），别让新素材光秃秃上线。
+4. i18n    —— 提取名字表：角色/武器/套装/词条名来自 enka `store/gi/`，圣遗物部件名
+              只能从官方 TextMap 取（enka 不收录）。要下 5 个 43MB 的 TextMap，是全链
+              最慢、最容易被网络卡住的一步，放最后：它失败也不挡前面三步的产物。
+
+⚠️ thumbs 读 `vendor/i18n/` 里的 enka 表算 setId，用的是**上一轮**同步的表（i18n 在它后面）。
+   新套装查不到 setId 时跳过并警告，别让补图反过来把 i18n 挡住。
 
 用法
 ----
-    python tools/sync.py                 # 三步全跑（推荐）
+    python tools/sync.py                 # 四步全跑（推荐）
     python tools/sync.py miao            # 只跑第 1 步
     python tools/sync.py miao i18n       # 只跑指定的几步（按给定顺序执行）
     python tools/sync.py --skip assets   # 跳过某步
@@ -60,10 +64,12 @@ TOOLS = ROOT / "tools"
 STEPS: list[tuple[str, str, str]] = [
     ("miao", "sync_miao.py",
      "内核代码 + 权重表 artis-mark.js + 角色/武器元数据 → vendor/miao/，产出 sync-report.md"),
-    ("i18n", "sync_i18n.py",
-     "名字数据 → vendor/i18n/（enka 4 个原样 + 部件名提取件），产出 i18n-report.md"),
     ("assets", "sync_assets.py",
      "全量复制图片素材 → web/assets/（前端子仓库，约 100MB / 1886 文件）"),
+    ("thumbs", "gen_thumbs.py",
+     "补生成圣遗物 / 武器 / 头像三类小图 → web/assets/**/thumbs/（只补缺图）"),
+    ("i18n", "sync_i18n.py",
+     "名字数据 → vendor/i18n/（enka 4 个原样 + 部件名提取件），产出 i18n-report.md"),
 ]
 
 GREEN, RED, YELLOW, DIM, RESET = "\033[32m", "\033[31m", "\033[33m", "\033[2m", "\033[0m"
@@ -201,7 +207,7 @@ def do_check() -> int:
         for p in cur.rglob("*"):
             if not p.is_file():
                 continue
-            # thumbs/ 整个目录都是本地预处理件（tools/gen_flower.py 产出，上游没有）。
+            # thumbs/ 整个目录都是本地预处理件（tools/gen_thumbs.py 产出，上游没有）。
             # 它在 web/assets/meta-gs/artifact/ 下面，不是 web/assets 的第一层，
             # 所以按「路径里有没有 thumbs 这一段」判，别写成 parts[0]。
             # 不跳过的话 59 张缩略图全会被算成「上游有更新」，把真差异淹了；
@@ -211,8 +217,10 @@ def do_check() -> int:
                 continue
             src = base / p.relative_to(cur)
             if not src.exists():
-                newer += 1
-            elif src.stat().st_mtime > p.stat().st_mtime:
+                # 上游没有对应文件的都是本地自有件（VENDOR.md、元素 png、属性 svg），
+                # 它们是同步不到的，不算「待同步」，也不计入 same。
+                continue
+            if src.stat().st_mtime > p.stat().st_mtime:
                 newer += 1
                 if latest is None or src.stat().st_mtime > latest[1]:
                     latest = (src.name, src.stat().st_mtime)
@@ -230,11 +238,11 @@ def do_check() -> int:
           f"{'存在' if has_i18n else RED + '不存在' + RESET}")
 
     # 三类缩略图都是**本地预处理件**，上游目录比对根本看不见，得单独查漏。
-    # 映射规则只在 gen_flower.py 里写一份（set_ids / weapon_ids / char_ids），这里加载来用，免得两处漂移。
+    # 映射规则只在 gen_thumbs.py 里写一份（set_ids / weapon_ids / char_ids），这里加载来用，免得两处漂移。
     # 那个脚本模块级只有常量和函数定义，exec 一下没有副作用。
-    spec = importlib.util.spec_from_file_location("gen_thumbs_check", TOOLS / "gen_flower.py")
+    spec = importlib.util.spec_from_file_location("gen_thumbs_check", TOOLS / "gen_thumbs.py")
     if spec is None or spec.loader is None:
-        raise ImportError("无法加载 tools/gen_flower.py 的 set_ids() / weapon_ids() / char_ids()")
+        raise ImportError("无法加载 tools/gen_thumbs.py 的 set_ids() / weapon_ids() / char_ids()")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
@@ -270,7 +278,7 @@ def do_check() -> int:
         if miss_sets:
             preview = "、".join(miss_sets[:8]) + ("…" if len(miss_sets) > 8 else "")
             print(f"{DIM}    缺图：{preview}{RESET}")
-            print(f"{DIM}    补图：python tools/gen_flower.py{RESET}")
+            print(f"{DIM}    补图：python tools/sync.py assets thumbs{RESET}")
 
     # 武器：按 miao 五份 data.json 的 itemId 逐个查，不按类型分目录、也不查中文名。
     weapon_thumbs = ROOT / "web/assets/meta-gs/weapon/thumbs"
@@ -282,7 +290,7 @@ def do_check() -> int:
               f"{len(wids)} 把 / {flag}")
         if miss:
             print(f"{DIM}    缺图 id：{'、'.join(miss[:8])}{'…' if len(miss) > 8 else ''}{RESET}")
-            print(f"{DIM}    补图：python tools/gen_flower.py{RESET}")
+            print(f"{DIM}    补图：python tools/sync.py assets thumbs{RESET}")
 
     # 角色头像：产物放 thumbs/<avatarId>/face.webp（目录形状跟圣遗物一套，id 当文件夹）；
     # **源图要问 miao-plugin**，不是 web/assets —— 那边没有 face 原图，拿它当判据会一张都查不出来。
@@ -299,7 +307,7 @@ def do_check() -> int:
               f"{len(cids)} 个 / {flag}")
         if miss:
             print(f"{DIM}    缺图 id：{'、'.join(miss[:8])}{'…' if len(miss) > 8 else ''}{RESET}")
-            print(f"{DIM}    补图：python tools/gen_flower.py{RESET}")
+            print(f"{DIM}    补图：python tools/sync.py assets thumbs{RESET}")
 
     print()
     if total_diff:
@@ -311,7 +319,7 @@ def do_check() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="同步上游的唯一入口（内核+权重+数据 / 多语言 / 素材）",
+        description="同步上游的唯一入口（内核+权重+数据 / 素材 / 小图 / 多语言）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("steps", nargs="*", help=f"要跑的步骤，可选：{' '.join(k for k, _, _ in STEPS)}（默认全跑）")

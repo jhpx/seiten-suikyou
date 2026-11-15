@@ -10,6 +10,7 @@
 import type { MiddlewareHandler } from 'hono'
 
 import type { AccountSummary, AccountView } from './dto/account.dto.ts'
+import type { DeleteScoresResult } from './account.service.ts'
 import type { UidStats } from './dto/stats.dto.ts'
 import type { DamageResult } from './dto/damage.dto.ts'
 import type { SimCatalog, SimRequest, SimResult } from './dto/sim.dto.ts'
@@ -54,6 +55,8 @@ export interface ApiContext {
     view: (uid: number, locale: string) => AccountView | null
     /** 账号级 YSIN 分数摘要（首页卡片用）：每个角色一行，没有适用流派的两个分数是 null */
     ysinScores: (uid: number) => Promise<AccountYsinResult>
+    /** 删掉 7 天前的角色评分数据；只删符合条件的，库里没这个账号 → null */
+    deleteScores: (uid: number, avatarIds: number[]) => DeleteScoresResult | null
   }
   /** uid 使用统计（/api/stats 用）：只读 fetch_log 现算，不改表结构 */
   stats: {

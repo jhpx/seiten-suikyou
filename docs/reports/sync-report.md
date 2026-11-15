@@ -1,11 +1,11 @@
 # miao 内核同步报告
 
-- 同步时间：2026-11-15 21:43:51
+- 同步时间：2026-11-15 22:40:59
 - 上游来源：`E:/Workspace-Private/workspace-javascript/miao-plugin`（miao-plugin v2.3.3）
 - 搬运文件：664 个 / 4215.5 KB
 - 处置方式：**原样搬运 654 个**　|　定点改写 10 个　|　本地生成 0 个
 - 增量基准：最后一个动过 `vendor/miao` 的 git 提交
-- 相对上一版（提交 `8c01436`）：新增 7 个　|　移除 0 个　|　内容变化 14 个　|　未动 643 个
+- 相对上一版（提交 `3a538f9`）：新增 0 个　|　移除 0 个　|　内容变化 0 个　|　未动 664 个
 
 搬运范围：components（6）、models（25）、resources（632）、tools（1）
 
@@ -56,60 +56,24 @@
 
 ## 二、相对上一版差在哪
 
-基准是提交 `8c01436`（2026-11-03 12:19:03 +0800）—— 也就是上一版同步的产物。
+基准是提交 `3a538f9`（2026-11-15 21:45:19 +0800）—— 也就是上一版同步的产物。
 
 差异由 git 给出：`git diff` 负责已跟踪文件的变化，`git status` 补上未跟踪的新文件
 （同步新搬进来的目录在 `git diff` 里是看不见的）。`VENDOR.md` 每次重写，一律排除。
 
-- 新增 **7** 个　- 移除 **0** 个　- 内容变化 **14** 个　- 未动 **643** 个
+- 新增 **0** 个　- 移除 **0** 个　- 内容变化 **0** 个　- 未动 **664** 个
 
-### 新增（7 个）
+### 新增（0 个）
 
-- **角色数据**（5 个）—— 每个角色一个目录：`data.json`（等级/突破/天赋等基础数据）＋ `artis.js`（该角色的评分规则）＋ `calc.js`（该角色的伤害计算脚本，旅行者按元素分开放 `旅行者/<元素>/`）；另有 4 个索引文件（`index` / `alias` / `extra` / `data.json`）
-- **武器数据**（2 个）—— 每把武器一个目录的详情 `data.json`（按单手剑/弓/法器/双手剑/长柄武器 5 类分目录）＋ 每类的 `calc.js`（武器特效数值换算）＋ 4 个索引文件
-
-<details><summary>逐个文件（数量多的做省略，完整清单见 git diff）</summary>
-
-- `resources/meta-gs/character/安娜丝塔夏/data.json`
-- `resources/meta-gs/character/瓦列里/calc.js`
-- `resources/meta-gs/character/米提亚/artis.js`
-- `resources/meta-gs/character/米提亚/calc.js`
-- `resources/meta-gs/character/达妮卡/data.json`
-- `resources/meta-gs/weapon/bow/银昼/data.json`
-- `resources/meta-gs/weapon/claymore/春潮/data.json`
-
-</details>
+（无）
 
 ### 移除（0 个）
 
 （无）
 
-### 内容变化（14 个）
+### 内容变化（0 个）
 
-- **面板属性计算**（1 个）—— `Attr`（面板计算）＋ `AttrData`（属性基准表）—— 角色评分规则要读 `profile.attr`
-- **角色数据**（6 个）—— 每个角色一个目录：`data.json`（等级/突破/天赋等基础数据）＋ `artis.js`（该角色的评分规则）＋ `calc.js`（该角色的伤害计算脚本，旅行者按元素分开放 `旅行者/<元素>/`）；另有 4 个索引文件（`index` / `alias` / `extra` / `data.json`）
-- **武器数据**（5 个）—— 每把武器一个目录的详情 `data.json`（按单手剑/弓/法器/双手剑/长柄武器 5 类分目录）＋ 每类的 `calc.js`（武器特效数值换算）＋ 4 个索引文件
-- **圣遗物数据**（1 个）—— 部位与套装数据、副词条基准、评分权重表（`artis-mark.js`）
-- **素材数据**（1 个）—— 突破素材（`CharMeta` 引用了 `Material` 模型）、素材缩写、每日材料
-
-<details><summary>逐个文件（数量多的做省略，完整清单见 git diff）</summary>
-
-- `models/attr/Attr.js`
-- `resources/meta-gs/character/alias.js`
-- `resources/meta-gs/character/data.json`
-- `resources/meta-gs/character/extra.js`
-- `resources/meta-gs/character/奥黛塔/artis.js`
-- `resources/meta-gs/character/奥黛塔/calc.js`
-- `resources/meta-gs/character/米提亚/data.json`
-- `resources/meta-gs/weapon/alias.js`
-- `resources/meta-gs/weapon/bow/data.json`
-- `resources/meta-gs/weapon/catalyst/calc.js`
-- `resources/meta-gs/weapon/claymore/calc.js`
-- `resources/meta-gs/weapon/claymore/data.json`
-- `resources/meta-gs/artifact/artis-mark.js`
-- `resources/meta-gs/material/data.json`
-
-</details>
+（无）
 
 ---
 

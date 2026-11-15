@@ -50,6 +50,8 @@ export interface CharacterDto {
   uid: number | null
   avatarId: number
   fetchedAt: string | null
+  /** 这份评分数据是不是 7 天前的。前端据此画 ×，后端删除时也只认它 */
+  deletable: boolean
   name: string
   nameZh: string
   star: number

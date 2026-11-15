@@ -6,7 +6,7 @@
  * 但它们**各拼各的查询条件** —— 三张表列名一样，复用同一份条件会拼出 `character.avatar_id`
  * 去查 weapon 表（SQLite 会直接报 no such column）。
  */
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, lt } from 'drizzle-orm'
 
 import type { Conn } from '../config/db.ts'
 import { artifact, character, characterRubric, weapon } from '../config/schema.ts'
@@ -50,6 +50,18 @@ export function replaceCharacter (db: Conn, docs: CharacterDocs): void {
 export function listCharacterIds (db: Conn, uid: number): number[] {
   return db.select({ avatarId: character.avatarId }).from(character)
     .where(eq(character.uid, uid)).orderBy(asc(character.avatarId)).all().map(r => r.avatarId)
+}
+
+/** 数据时间早于 cutoff 的角色 id。cutoff 是 ISO UTC 串，SQLite 按字典序比就够了 */
+export function listStaleCharacterIds (db: Conn, uid: number, cutoff: string): number[] {
+  return db.select({ avatarId: character.avatarId }).from(character)
+    .where(and(eq(character.uid, uid), lt(character.fetchedAt, cutoff)))
+    .orderBy(asc(character.avatarId)).all().map(r => r.avatarId)
+}
+
+/** 删掉这些角色的三张表行。调用前已经按 cutoff 筛过，这里不用再判一次 */
+export function deleteCharacters (db: Conn, uid: number, avatarIds: number[]): void {
+  for (const avatarId of avatarIds) dropRows(db, uid, avatarId)
 }
 
 /** 批量拿角色行 —— 上层按 avatarId 在内存里分组，避免一个角色一轮查询 */

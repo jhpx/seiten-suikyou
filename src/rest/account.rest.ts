@@ -34,6 +34,23 @@ export const ysinScores = (ctx: ApiContext): Handler => async (c) => {
   return ok(c, { scores: result.scores })
 }
 
+/*
+ * 删掉 7 天前的角色评分数据。一次可能删好几个，名单放请求体。
+ * 判据在服务端：前端标了 × 不代表一定能删，接口自己按数据时间再筛一遍。
+ */
+export const deleteScores = (ctx: ApiContext): Handler => async (c) => {
+  const uid = uidParam(c)
+  if (uid === null) return fail(c, 400, 'bad_uid', 'UID 格式不对：应为 9 或 10 位纯数字')
+  let body: unknown
+  try { body = await c.req.json() } catch { return fail(c, 400, 'bad_body', '请求体不是 JSON') }
+  const ids = (body as { avatarIds?: unknown } | null)?.avatarIds
+  if (!Array.isArray(ids) || !ids.length || !ids.every(id => Number.isInteger(id) && id > 0)) {
+    return fail(c, 400, 'bad_body', 'avatarIds 要是正整数数组')
+  }
+  const result = ctx.accounts.deleteScores(uid, ids as number[])
+  return result ? ok(c, result) : fail(c, 404, 'no_data', noData(uid))
+}
+
 /* 唯一会联网写库的接口，单独走抓取档（每 IP + 全局两道，保护 enka 上游）。
    请求体用不上 —— uid 在路径里、locale 在 query 里。 */
 export const refresh = (ctx: ApiContext): Handler => async (c) => {
