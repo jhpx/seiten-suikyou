@@ -259,10 +259,15 @@ export default function (step, staticStep) {
       }
     },
     真语秘匣: [staticStep('cpct', 8), {
-      title: '施放元素战技时元素精通提升[mastery]点, 暴击伤害提升[cdmg]%',
+      title: '施放元素战技时，元素精通提升[mastery]点',
       data: {
-        mastery: ({ params, refine }) => ((params.Moonsign || 0) >= 1 ? 1.5 : 1) * step(80)[refine],
-        cdmg: ({ params, refine }) => ((params.Moonsign || 0) >= 1 ? 1.5 : 1) * step(24)[refine]
+        mastery: ({ params, refine, element }) => (((params.Moonsign || 0) >= 1 && ['水', '草'].includes(element))? 1.5 : 1) * step(80)[refine]
+      }
+    }, {
+      check: ({ params, element }) => (params.Moonsign || 0) >= 1 && ['水', '草'].includes(element),
+      title: '施放元素战技，且装备者对敌人造成月绽放反应伤害时，暴击伤害提升[cdmg]%',
+      refine: {
+        cdmg: step(36)
       }
     }],
     帷间夜曲: [staticStep('hpPct', 10, 2), {
@@ -299,13 +304,12 @@ export default function (step, staticStep) {
         stellarVortex: step(16)
       }
     }],
-    漩流颂歌: {
-      title: '治疗加成提升[heal]%，进行治疗时，生命值上限提升[hpPct]%',
+    漩流颂歌: [staticStep('heal', 4), {
+      title: '进行治疗时，生命值上限提升[hpPct]%',
       refine: {
-        heal: step(4),
-				hpPct: step(4 * 3 * 1.75)
+        hpPct: step(4 * 3 * 1.75)
       }
-    },
+    }],
     凝雪沉心: [{
       check: ({ element }) => !['冰', '雷'].includes(element),
       title: '(队友2冰1雷)获得「银染的血契」效果，元素精通提升[mastery]点，攻击力提升[atkPct]%',
@@ -322,6 +326,18 @@ export default function (step, staticStep) {
         stellarSwirl: step(6 * 4),
         stellarVortex: step(6 * 4)
       }
-    }]
+    }],
+    秘星典谕: [staticStep('cdmg', 24), {
+      title: '满buff时，元素精通提升[mastery]点',
+      refine: {
+        mastery: step(48 + 24 * 3)
+      }
+    }, {
+      check: ({ params }) => params.Starsealed_Edict === true,
+      title: '3层「炬中法度」还会使装备者造成的星超导反应伤害的暴击伤害提升[cdmg]%',
+      refine: {
+        cdmg: step(12 * 3)
+      }
+    }],
   }
 }
