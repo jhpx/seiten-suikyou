@@ -99,6 +99,7 @@ console.log('=== 1. 元信息与健康检查 ===')
   ok(codes.includes('chs'), '语言表里有 chs')
   ok(codes.length >= 1, `语言表共 ${codes.length} 种：${codes.join(', ')}`)
   eq(m.data.defaultLocale, 'chs', '默认语言是 chs')
+  eq(m.data.ysinEnabled, true, '/api/meta 默认开着 YSIN（前端据此画评分板块）')
 
   /* 界面文字：前端靠这一份把按钮/标题都换掉，所以每种语言都得给全 */
   ok(m.data.ui && typeof m.data.ui === 'object', '/api/meta 带 ui 文案表')
@@ -1136,6 +1137,42 @@ console.log('\n=== 14. YSIN 分数摘要 ===')
   const r404 = await get('/api/accounts/999999999/ysin')
   eq(r404.status, 404, '库里没有的 uid → 404')
   eq((await readJson(r404)).error.code, 'no_data', '错误码 no_data')
+}
+
+/* ---------------- 15. YSIN 总开关 ---------------- */
+/*
+ * 开关只管「前端默认画不画、调不调」：关掉时 /api/meta 明说 ysinEnabled=false，
+ * 但两条 YSIN 接口照常挂着、直接访问照样返回数据。
+ * 这个实例照样把夹具种进库 —— 否则接口会因为「库里没数据」返回 404，分不清是哪头出问题。
+ */
+console.log('\n=== 15. YSIN 总开关 ===')
+{
+  const off = await startServer({ port: 0, dbFile: ':memory:', ysinEnabled: false })
+  try {
+    repo.saveFetch(off.db, { ...summary, stamp: '2026-09-13T00:00:00.000Z' })
+    const offGet = (p: string): Promise<Response> => fetch(off.url + p)
+
+    const meta = await readJson(await offGet('/api/meta'))
+    eq(meta.data.ysinEnabled, false, '关掉后 /api/meta 的 ysinEnabled=false')
+    eq(meta.data.ui.panelSection, '面板属性', '关掉 YSIN 不影响界面文案表')
+
+    const acctRes = await offGet(`/api/accounts/${UID}/ysin`)
+    const acct = await readJson(acctRes)
+    eq(acctRes.status, 200, '关掉后账号级 YSIN 接口照常 200')
+    eq(acct.ok, true, '关掉后账号级 YSIN 接口照常返回数据')
+
+    const avatarId = chsView.avatars[0].avatarId
+    const detailRes = await offGet(`/api/accounts/${UID}/characters/${avatarId}/ysin?locale=chs`)
+    const detail = await readJson(detailRes)
+    eq(detailRes.status, 200, '关掉后明细页 YSIN 接口照常 200')
+    eq(detail.ok, true, '关掉后明细页 YSIN 接口照常返回数据')
+
+    /* 别的功能照常 */
+    const view = await offGet(`/api/accounts/${UID}?locale=chs`)
+    eq(view.status, 200, '关掉 YSIN 后账号视图照样能读')
+  } finally {
+    off.server.close()
+  }
 }
 
 /* ---------------- 收尾 ---------------- */

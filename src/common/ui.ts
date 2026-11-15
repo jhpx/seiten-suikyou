@@ -79,7 +79,7 @@ const TABLE: Record<string, Record<string, string>> = {
     /* 左下角那行配装是 dmgDefault 的计算配置，不是推荐；前缀要说清这一点 */
     ysinBasisGear: '基准配装',
     ysinOriginal: '原始 {n}',
-    /* CLI 也用这张表 —— 命令行和网页不该各说各话 */
+    /* 服务端文案就这一张表 —— 别在别处另写一套中文 */
     account: '账号', data: '数据', weapon: '武器', sets: '套装', substat: '副',
     scene: '规则', summary: '汇总', chars: '个角色', fetched: '最后抓取',
     offline: '库中数据（未联网）', thisFetch: '本次取得', none: '（无）', notFound: '（未识别）',

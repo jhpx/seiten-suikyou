@@ -32,28 +32,6 @@
       ]
     },
     {
-      "id": "cli",
-      "type": "backend",
-      "label": "命令行",
-      "sublabel": "cli/score.ts",
-      "tag": "与 server 并列的入口",
-      "pos": [
-        30,
-        20
-      ],
-      "size": [
-        120,
-        64
-      ],
-      "sources": [
-        {
-          "path": "src/cli/score.ts",
-          "line": 116,
-          "label": "main()"
-        }
-      ]
-    },
-    {
       "id": "server",
       "type": "backend",
       "label": "HTTP 入口",
@@ -402,14 +380,6 @@
       "fromSide": "bottom",
       "toSide": "top",
       "labelDy": 30
-    },
-    {
-      "id": "cli-service",
-      "from": "cli",
-      "to": "service",
-      "label": "不走 HTTP",
-      "fromSide": "right",
-      "toSide": "top"
     }
   ],
   "cards": [

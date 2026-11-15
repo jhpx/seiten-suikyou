@@ -1,8 +1,9 @@
 /*
  * 全局默认值 —— 换机器、换部署要动的值集中在这儿：语言、库路径、监听地址、上游源、超时、限流。
  *
- * 这里的值一律只是**默认值**：命令行参数与环境变量优先，覆盖逻辑分别在
+ * 这里的值一律只是**默认值**：服务启动参数与环境变量优先，覆盖逻辑分别在
  * `server/index.ts`、`gateway/enka/enka.fetch.ts`、`server/rate-limit.ts` 里。
+ * 唯一的例外是 YSIN 开关（见文件末尾）——它只认这个值，不提供启动参数覆盖。
  */
 import path from 'node:path'
 
@@ -21,7 +22,7 @@ export const DEFAULT_DB_FILE = path.join('data', 'gs.db')
 /** 没传 `--port` / `PORT` 时的监听端口。 */
 export const DEFAULT_PORT = 8787
 
-/** 命令行入口的默认监听地址：**对外**（局域网可访问）。本服务没有登录鉴权，
+/** 服务启动入口的默认监听地址：**对外**（局域网可访问）。本服务没有登录鉴权，
  *  只在可信网络里这么开；要只给本机用就 `--host 127.0.0.1`（即下面的 LOCAL_HOST）。 */
 export const DEFAULT_HOST = '0.0.0.0'
 
@@ -66,3 +67,10 @@ export const RATE_DEFAULTS = {
   fetchAll: { limit: 30, windowMs: 60_000 },
   read: { limit: 300, windowMs: 60_000 }
 }
+
+/* ---------------- 功能开关 ---------------- */
+
+/** YSIN 独立评分默认开。想关掉就把这个值改成 false，重启服务即可（开关只放这一处）。
+ *  关掉后接口返回的元信息里 `ysinEnabled` 是 false，前端首页和明细页默认都不画 YSIN、
+ *  也不去调那两条 YSIN 接口；接口本身照常挂着，直接访问照样能拿到分数。 */
+export const DEFAULT_YSIN_ENABLED = false

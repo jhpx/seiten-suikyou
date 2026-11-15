@@ -287,11 +287,11 @@ const configToSrc = specifiersOf(CONFIG_FILE).filter(([spec]) => spec.startsWith
 ok(configToSrc.length === 0, 'config/constants.ts 只放默认值（不引任何 src 模块）')
 for (const [spec, line] of configToSrc) console.log(`        src/config/constants.ts:${line} → ${spec}`)
 
-// ────────────────────────── 8. 分层：server(+cli) → rest → service → repository（含 dbo）
+// ────────────────────────── 8. 分层：server → rest → service → repository（含 dbo）
 console.log('\n=== 8. 分层方向（server / rest → service → repository，只能从上往下引）===')
 
 /* 当前形状：
- *     server/      装配（createApp / startServer / CLI 入口）+ URL 表 + 限流   ← 与 cli/ 平级
+ *     server/      装配（createApp / startServer / 启动入口）+ URL 表 + 限流   ← 唯一的进程入口
  *     rest/        控制器：一个资源一个文件，直接平铺，外加 params / reply 两个共用件
  *     service/     用例编排 + 视图组装 + 能力契约（context）
  *     repository/  仓储 + DAO（.repo.ts 行读写）+ dbo/ 数据库对象
@@ -343,8 +343,8 @@ function importsInto (files: string[], layer: string, except: string[] = []): st
 for (const layer of ['server', 'rest', 'service', 'repository', 'config']) {
   ok(fs.existsSync(path.join(SRC, layer)), `src/${layer}/ 是分层目录之一`)
 }
-/* server 与 cli 是并列的两个进程入口，缺一个都说不通 */
-ok(fs.existsSync(path.join(SRC, 'cli')), 'src/cli/ 与 src/server/ 并列（命令行入口 / HTTP 入口）')
+/* 主程序只留 HTTP 服务这一个入口：命令行模式已删，同类工具归 tools/，别再放回 src/ */
+ok(!fs.existsSync(path.join(SRC, 'cli')), 'src/cli/ 不存在（命令行模式已移除）')
 /* 三个横向件：不参与竖向流水线，位置固定。gateway 封住外部系统（miao 引擎 + enka 数据源） */
 for (const side of ['gateway', 'common']) {
   ok(fs.existsSync(path.join(SRC, side)), `src/${side}/ 是横向件目录之一`)

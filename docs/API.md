@@ -73,7 +73,7 @@
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
-| GET | `/api/meta` | 语言表、界面文案、权重筛选项 |
+| GET | `/api/meta` | 语言表、界面文案、权重筛选项、YSIN 开关 |
 | GET | `/api/health` | 后端存活探针（进程能响应即活着） |
 | GET | `/api/region` | 数据源在线状态（enka 各区分服 + MicroGG 镜像两服） |
 | GET | `/api/stats` | uid 使用统计（当前 uid 数 + 新增 / 留存 / 活跃） |
@@ -86,6 +86,8 @@
 | POST | `/api/accounts/:uid/characters/:avatarId/rubric` | 选 / 清一个评分规则（请求体 `{ rubric }`） |
 | POST | `/api/accounts/:uid/refresh` | 从 enka 抓一份新的并入库 |
 
+YSIN 总开关由 `src/config/constants.ts` 的 `DEFAULT_YSIN_ENABLED` 控制（改完重启服务）。改成 `false` 后 `/api/meta` 的 `ysinEnabled` 为 `false`，前端读到它就默认不画首页的 YSIN 评分口径按钮、YSIN 排序项和明细页的 YSIN 板块，也不发那两条请求。**上表两条 YSIN 接口照常提供**，直接访问照样返回数据 —— 开关只管前端默认展示，不砍接口。
+
 ### 2.1 `GET /api/meta`
 
 最先进页面时调一次（拿界面文案和多语言选项）。
@@ -96,6 +98,7 @@
   "locales": [ { "code": "chs", "name": "简体中文" }, /* … 共 5 项 */ ],
   "defaultLocale": "chs",
   "i18nReady": true,            // false = 多语言表还没同步，界面只有中文
+  "ysinEnabled": true,          // false = 前端默认不画、不调用 YSIN；接口本身照常提供
   "ui": { "title": "星天水镜", "sort": "排序", /* … 全部界面文案，按 locale 给 */ },
   "weightOptions": [            // 「按属性权重筛选」的选项，前端不写死词条名
     { "key": "hp",   "label": "生命值" },

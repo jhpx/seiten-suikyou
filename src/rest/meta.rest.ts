@@ -1,5 +1,5 @@
 /*
- * 系统信息控制器：/api/meta（语言表 + 界面文案 + 权重筛选项）、
+ * 系统信息控制器：/api/meta（语言表 + 界面文案 + 权重筛选项 + YSIN 开关）、
  * /api/health（后端存活探针）、/api/region（数据源在线状态快照）、
  * /api/stats（uid 使用统计）。
  * 这几条不碰业务数据，故意不挂限流 —— 状态探针被限会误报故障。
@@ -21,6 +21,8 @@ export const meta = (ctx: ApiContext): Handler => (c) => {
     /* 表还没同步时为 false —— 页面据此提示「只有中文」 */
     i18nReady: i18n.available(),
     ui: i18n.uiTable(loc),
+    /* YSIN 总开关：前端据此决定默认画不画、调不调用 YSIN（接口本身照常提供） */
+    ysinEnabled: ctx.meta.ysinEnabled,
     /* 首页「按属性权重筛选」的选项名，跟着语言一起给 —— 前端不写死词条名 */
     weightOptions: ctx.meta.weightOptions(loc)
   })

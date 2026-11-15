@@ -43,12 +43,11 @@
 npm test                       # 全套测试
 npm run typecheck              # TypeScript 类型检查，不生成文件
 npm run server                 # 启动 HTTP 服务，默认监听 0.0.0.0:8787
-npm run score -- --uid 101242308  # 命令行评分；完整参数使用 --help 查看
 npm run sync                   # 同步上游：miao → i18n → assets
 npm run sync:check             # 检查上游同步差异
 ```
 
-`npm test` 当前执行顺序为：`typecheck → smoke → args → arch → enka → pipeline → i18n → server → cli → regression → damage → verify`。修改测试脚本或测试编排时，以仓库当前配置为准。
+`npm test` 当前执行顺序为：`typecheck → smoke → args → arch → enka → pipeline → i18n → server → rubric → regression → damage → ysin-score → verify`。修改测试脚本或测试编排时，以仓库当前配置为准。
 
 单独运行测试：
 
@@ -62,11 +61,11 @@ node test/<测试文件名>.ts
 node --disable-warning=ExperimentalWarning test/pipeline.ts
 ```
 
-`package.json` 的 `test` 脚本已经对 `pipeline.ts`、`server.ts`、`cli.ts` 加了该标志。
+`package.json` 的 `test` 脚本已经对 `pipeline.ts`、`server.ts`、`rubric.ts`、`ysin-score.ts` 加了该标志。
 
 服务启动参数：`--host`、`--port`、`--db`、`--trust-proxy`、`--no-rate-limit`、`--cors-origin`。
 
-命令行评分参数：`--uid`、`--file`、`--offline`、`--char`、`--db`、`--save-raw`、`--locale`、`--json`、`--keys`、`--list`。具体行为以命令行帮助和实现为准。
+YSIN 总开关不在启动参数里配：改 `src/config/constants.ts` 的 `DEFAULT_YSIN_ENABLED`，重启服务生效。关掉时两条 YSIN 接口照常提供，前端默认不调用、不显示。
 
 ## 通用开发规则
 

@@ -34,9 +34,6 @@ export function mountRoutes (app: Hono, ctx: ApiContext, guard: Guard): void {
   app.get('/api/accounts', guard('read'), account.list(ctx))
   app.get('/api/accounts/:uid{[0-9]+}', guard('read'), account.detail(ctx))
 
-  /* YSIN 分数摘要（首页卡片用）：一次给全账号的角色，不按角色再发请求 */
-  app.get('/api/accounts/:uid{[0-9]+}/ysin', guard('read'), account.ysinScores(ctx))
-
   /* 唯一会联网写库的接口，走抓取档 */
   app.post('/api/accounts/:uid{[0-9]+}/refresh', guard('fetch'), account.refresh(ctx))
 
@@ -58,7 +55,12 @@ export function mountRoutes (app: Hono, ctx: ApiContext, guard: Guard): void {
   app.post('/api/accounts/:uid{[0-9]+}/characters/:avatarId{[0-9]+}/rubric',
     guard('read'), character.selectRubric(ctx))
 
-  /* —— YSIN 独立评分：与 miao 规则不换算、不共用评级，只读一档 —— */
+  /* —— YSIN：两条接口一直挂着 ——
+     总开关只管「前端默认画不画、调不调」：关掉时 /api/meta 给 false，前端就不发这两条请求。
+     接口本身照常提供，直接访问也能拿到数据。 */
+  /* 分数摘要（首页卡片用）：一次给全账号的角色，不按角色再发请求 */
+  app.get('/api/accounts/:uid{[0-9]+}/ysin', guard('read'), account.ysinScores(ctx))
+  /* 独立评分（明细页用）：与 miao 规则不换算、不共用评级，只读一档 */
   app.get('/api/accounts/:uid{[0-9]+}/characters/:avatarId{[0-9]+}/ysin',
     guard('read'), character.ysin(ctx))
 }

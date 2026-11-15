@@ -12,8 +12,8 @@
 > `src/config/`（constants / schema / db / store：默认值 + 表定义 + 连接 + 聚合读写门面）、
 > `src/repository/`（一张表一行：account.repo.ts / character.repo.ts；`dbo/` 数据库对象）、
 > `src/service/`（用例编排 + 视图组装 + 能力契约；`dto/` 传输类型、`assembler/` 组装器）、`src/rest/`（控制器：一个领域一个文件）、
-> `src/server/`（装配 + URL 表 + 限流，与 `src/cli/` 并列的两个进程入口）、
-> `src/common/`（字典与纯函数）、`src/cli/score.ts`（端到端命令行）。
+> `src/server/`（装配 + URL 表 + 限流，全项目唯一的进程入口）、
+> `src/common/`（字典与纯函数）。命令行评分这类一次性工具不属于主程序，放在 `tools/`。
 > 本文记录的是**为什么这么设计**，代码结构看 README。
 
 ---
@@ -271,7 +271,7 @@ miao 拿中文名查表（`usefulAttr[char.name]`、`weaponCfg[wn]`），
 - 读取时按 `ttl` 判断新鲜度，到期前只读 DB，不打 enka。
 - `source` 字段为将来接第二个数据源（米游社面板）预留。
 - **panel-check（测试件）**：拿 `fightPropMap` 当标准答案对拍。放在 `test/panel-check.ts`，
-  由 `test/pipeline.ts` 硬断言；不进生产路径，命令行也没有开关。
+  由 `test/pipeline.ts` 硬断言；不进生产路径，也不对外提供开关。
   实测 12 个角色 / 84 项对比，**最大偏差 0.0402%**，全部通过。
   两个口径差异（都不是我们的锅）：
   1. 百分比类：enka 给小数（`0.5673`），miao 给百分数（`56.73`）→ 乘 100

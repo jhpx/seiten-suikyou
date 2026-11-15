@@ -1,5 +1,5 @@
 /*
- * 命令行参数解析（src/common/util.ts 的 parseArgs / argValue）—— cli 和 server 两个入口共用它
+ * 服务启动参数解析（src/common/util.ts 的 parseArgs / argValue）—— 启动入口用它收端口、库、代理等配置
  *
  * 为什么单独给它一个测试文件：参数写错了**不会报错**。
  * 真实例子：`--cors-origin=https://x.github.io` 这种等号写法，早先的 parseArgs 不认，

@@ -1,23 +1,24 @@
 #!/usr/bin/env node
 /*
- * YSIN vs miao 词条数对照。
+ * YSIN vs miao 词条数对照（开发期工具，不属于主程序）。
  *
  * miao有效 = 圣遗物副词条 ÷ 单 roll 最大值 ÷ 0.85；
  * YSIN圣遗物 = YSIN 总词条数 − 武器词条。只有这两列能横向比较。
  *
- * 用法（数据已在库里时直接离线跑）：
- *   node src/cli/ysin-compare.ts --offline
- *   node src/cli/ysin-compare.ts --offline --uid 101242308
+ * 用法（数据已在库里时直接离线跑，cwd 要在项目根）：
+ *   node tools/ysin-compare.ts --offline
+ *   node tools/ysin-compare.ts --offline --uid 101242308
+ * 产物：data/ysin-compare.md
  */
 
 import fs from 'node:fs'
-import { openDb, type Db } from '../config/db.ts'
-import * as repo from '../config/store.ts'
-import { evaluateCharacter } from '../gateway/ysin/ysin.ts'
-import type { CharacterYsin } from '../gateway/ysin/ysin.ts'
-import { schoolsFor } from '../gateway/ysin/schools.ts'
-import { DEFAULT_DB_FILE } from '../config/constants.ts'
-import { parseArgs, argValue } from '../common/util.ts'
+import { openDb, type Db } from '../src/config/db.ts'
+import * as repo from '../src/config/store.ts'
+import { evaluateCharacter } from '../src/gateway/ysin/ysin.ts'
+import type { CharacterYsin } from '../src/gateway/ysin/ysin.ts'
+import { schoolsFor } from '../src/gateway/ysin/schools.ts'
+import { DEFAULT_DB_FILE } from '../src/config/constants.ts'
+import { parseArgs, argValue } from '../src/common/util.ts'
 
 interface Row {
   uid: number

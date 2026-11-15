@@ -31,6 +31,8 @@ export interface ApiContext {
   meta: {
     /** 权重筛选项，按语言给名字 */
     weightOptions: (locale: string) => WeightOption[]
+    /** YSIN 总开关：false 时前端默认不画、不调用 YSIN；两条接口照常提供 */
+    ysinEnabled: boolean
   }
   /** 后端存活探针（/api/health 用）：进程能响应就是活着，不碰数据库、不查上游 */
   health: {

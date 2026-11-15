@@ -19,14 +19,15 @@
 
 | 目录 | 当前职责 |
 |---|---|
-| `server/` | 应用创建与启动、路由表、限流、静态托管及错误处理 |
+| `server/` | 应用创建与启动、路由表、限流、静态托管及错误处理（唯一的进程入口） |
 | `rest/` | HTTP 控制器；控制器按资源平铺（`account` / `character` / `meta`，均 `.rest.ts`），`reply.ts` 为响应原语共用件 |
 | `service/` | 用例与业务编排；`context.ts` 定义控制器可使用的能力契约；`dto/` 传输类型、`assembler/` 视图组装 |
 | `config/` | 数据库连接、表结构定义、默认值及存储门面 |
 | `repository/` | 按领域组织的持久化访问；`dbo/` 数据库对象（原 domain，贫血、零依赖孤岛） |
 | `gateway/` | 外部系统隔离：`miao/` 引擎适配（materialize / damage / simulate）、`enka/` 数据源（抓取与原始响应 → dbo） |
 | `common/` | i18n 门面、文案表和通用纯函数 |
-| `cli/` | 命令行入口及参数处理 |
+
+主程序只跑 HTTP 服务这一种模式；命令行评分、对照报告这类一次性工具归 `tools/`，不放 `src/`。
 
 基本约束：
 
@@ -106,13 +107,12 @@ node test/verify.ts
 | 测试文件 | 覆盖内容 |
 |---|---|
 | `smoke.ts` | 内核能否脱离云崽环境独立加载 |
-| `args.ts` | 命令行参数解析 |
+| `args.ts` | 服务启动参数解析 |
 | `arch.ts` | 分层、依赖边界和生成物边界 |
 | `enka.ts` | 上游抓取 |
 | `pipeline.ts` | 原始响应到本地库、miao profile 和评分的完整链路 |
 | `i18n.ts` | ID/hash 到多语言文案的映射 |
 | `server.ts` | 实际 HTTP 服务与响应 |
-| `cli.ts` | CLI 子进程行为 |
 | `regression.ts` | 上游更新后的回归检查 |
 | `damage.ts` | 伤害计算端到端测试 |
 | `verify.ts` | 评分基线 |

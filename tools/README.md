@@ -63,6 +63,7 @@ chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方
 | 文件 | 一行简介 | 怎么跑 |
 |---|---|---|
 | `gen_artis_table.ts` | 从 `vendor/miao` 的规则实测出评分总表，写进 `docs/`（规则总表 csv + html） | `node tools/gen_artis_table.ts` |
+| `ysin-compare.ts` | 从库里现算 YSIN 与 miao 词条数对照，写 `data/ysin-compare.md`（原 `src/cli/`，命令行模式删掉后归到工具） | `node tools/ysin-compare.ts --offline` |
 | `link_arch.py` | 给两份架构图互插一个跳转按钮 | `python tools/link_arch.py` |
 
 `link_arch.py` 的时序是固定的：**先 archify deliver，再跑它**。deliver 会整份重写 HTML

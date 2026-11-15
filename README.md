@@ -19,9 +19,9 @@
 
 | 能力                             | 入口                                 |
 | ------------------------------ | ---------------------------------- |
-| 按 UID 抓展柜 → 存本地库 → 用 miao 规则打分 | `npm run score -- --uid <uid>`     |
 | 网页：角色网格 + 角色明细页                | `npm run server`                   |
-| 多语言：简 / 繁 / EN / JA / KO       | 页面右上角，或 `--locale`                 |
+| 抓展柜 → 存本地库 → 用 miao 规则打分 | 页面刷新，或 `POST /api/accounts/:uid/refresh` |
+| 多语言：简 / 繁 / EN / JA / KO       | 页面右上角                             |
 | JSON 接口                        | `GET /api/accounts/:uid?locale=en` |
 
 ## 快速开始
@@ -29,7 +29,6 @@
 ```bash
 git clone --recursive <仓库地址>   # 前端是 submodule，漏了 --recursive 页面会 404
 npm install                       # 五个运行时依赖，全部纯 JS
-npm run score -- --uid 101242308  # 先抓数据并打分
 npm run server                    # http://127.0.0.1:8787
 ```
 
@@ -41,26 +40,11 @@ npm run server                    # http://127.0.0.1:8787
 
 ```bash
 npm run server        # 默认监听 0.0.0.0:8787
-npm run score -- --help
 npm run typecheck
 npm test              # 类型检查 + 全套测试
 npm run sync          # 同步上游：miao 内核 / 多语言表 / 图片素材
 npm run sync:check    # 只体检不落盘
 ```
-
-## 命令行评分
-
-```bash
-npm run score -- --uid 101242308              # 抓 enka → 入库 → 打分
-npm run score -- --uid 101242308 --offline    # 不联网，读库打分
-npm run score -- --uid 101242308 --char 胡桃   # 只看一个角色
-npm run score -- --file sample.json           # 从本地原始响应入库
-npm run score -- --list                       # 库里有哪些 uid
-npm run score -- --json                       # 结构化输出
-npm run score -- --locale en                  # 换语言
-```
-
-完整参数见 `npm run score -- --help`，输出样例见 [`docs/sample/cli-output.txt`](docs/sample/cli-output.txt)。
 
 ## 网页服务
 
@@ -86,8 +70,7 @@ seiten-suikyou/
 │   ├── rest/                 # 控制器，只做 HTTP 关切
 │   ├── gateway/              # miao 内核 / enka 适配
 │   ├── common/               # 字典与纯函数
-│   ├── cli/                  # 命令行入口
-│   └── server/               # HTTP 进程入口
+│   └── server/               # HTTP 进程入口（唯一入口）
 ├── web/                      # 前端子仓库（submodule）
 ├── vendor/                   # miao 内核与多语言表（sync 生成，勿手改）
 ├── tools/                    # 同步 / 测量 / 截图工具
