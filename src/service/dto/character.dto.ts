@@ -21,6 +21,17 @@ export interface AttrRow {
   weight: number
 }
 
+/** 配装适配的一条权重改动：武器或套装把某个属性权重从多少改到多少 */
+export interface AdaptItem {
+  kind: 'weapon' | 'set'
+  attr: string
+  /** 属性名已按当前语言给好，前端不用再查表 */
+  label: string
+  from: number
+  to: number
+  delta: number
+}
+
 /** 内核的整包评分结果（`ArtisMark.getMarkDetail(profile, true)`）；形状按我们真正读的字段声明 */
 export interface MarkDetail {
   mark?: string
@@ -90,6 +101,8 @@ export interface CharacterDto {
     effInvalid: number
   }
   charWeight: Record<string, number>
+  /** 配装带来的权重微调；为空时前端整块不画 */
+  adaptations: AdaptItem[]
   sets: Array<{ name: string; nameZh: string; setId: number | null; count: number; icon: string | null }>
   panel: Array<{ key: string; label: string; value: number; text: string; kind: string; weight: number }>
   attrTable: AttrRow[]

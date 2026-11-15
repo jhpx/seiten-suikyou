@@ -16,7 +16,10 @@ import { fileURLToPath } from 'node:url'
 import { startServer } from '../src/server/index.ts'
 import { ingestPayload } from '../src/gateway/enka/enka.service.ts'
 import * as repo from '../src/config/store.ts'
-import { getRubrics } from '../src/gateway/miao/rubric.ts'
+import { getRubrics, rubricLabel, matchRuleTitle, findRubricWeights, weightsToObj, applyAdaptation } from '../src/gateway/miao/rubric.ts'
+import { classTitleOf } from '../src/service/assembler/character.assembler.ts'
+import { ArtisMark } from '../src/index.ts'
+import { buildProfile, ATTR } from './fixtures.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REAL = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'enka-real.json'), 'utf8'))
@@ -80,6 +83,7 @@ const target = (getRubrics(avatarId) || []).find(s => s.name !== miaoAuto)?.name
 {
   const after = (await json(`/api/accounts/${UID}`)).data.avatars.find((a: any) => a.avatarId === avatarId)
   eq(after.score.classTitle, target, `整包视图里该角色的评分规则名变成「${target}」`)
+  ok(Array.isArray(after.adaptations), '手动选规则时也带 adaptations 数组')
   if (target !== miaoAuto) {
     ok(after.score.markValue !== autoMark, `分数随规则切换而变化（${autoMark} → ${after.score.markValue}）`)
   }
@@ -130,6 +134,46 @@ const target = (getRubrics(avatarId) || []).find(s => s.name !== miaoAuto)?.name
   const viewEn = (await json(`/api/accounts/${UID}?locale=en`)).data.avatars.find((a: any) => a.avatarId === avatarId)
   ok(/^[A-Za-z]/.test(viewEn.score.rubricLabel), 'score.rubricLabel 在英文下是英文', viewEn.score.rubricLabel)
   ok(viewEn.score.classTitle === miaoAuto, 'classTitle 仍是 miao 的中文原文（诊断用，不受 locale 影响）')
+}
+
+/* ⑥ miao 的 def() 会往标题追加武器/套装适配标签（西风、薙刀、绝缘4…），
+   那些不是角色规则，规则表里查不到。展示名要归一到真实存在的那套规则。 */
+{
+  eq(rubricLabel(10000103, '希诺宁-西风', 'chs'), '希诺宁-通用', '希诺宁带西风剑：显示「通用」，不露出下拉里没有的「西风」')
+  eq(rubricLabel(10000052, '雷神-精通|薙刀', 'chs'), '雷电将军-精通', '组合标题只剥掉末尾的适配标签')
+  eq(rubricLabel(10000030, '钟离-西风', 'chs'), '钟离-西风', '钟离自己写的「西风」规则原样保留')
+  eq(rubricLabel(10000103, '希诺宁-西风', 'en'), 'Xilonen-General', '归一后的展示名仍跟着语言走')
+  ok((getRubrics(10000054) || []).every(s => !s.cond.startsWith('（')), '心海的规则条件不带外层括号')
+  eq(classTitleOf({ classTitle: '通用', isCustomWeight: true } as any), '通用', '手动选「通用」规则时标题不被切成「自定义用」')
+}
+
+/* ⑦ 配装适配明细：字段形状、每条自洽、最后一步的落点就是内核实际用的权重 */
+{
+  const views = (await json(`/api/accounts/${UID}`)).data.avatars as any[]
+  const steps = views.flatMap(a => a.adaptations || [])
+  ok(views.every(a => Array.isArray(a.adaptations)), '每个角色都带 adaptations 数组')
+  ok(steps.every(s => ['weapon', 'set'].includes(s.kind) && s.delta === s.to - s.from && !!s.label),
+    `adaptations 每条自洽（共 ${steps.length} 条）`)
+  const landed = views.every(a => {
+    const last = new Map<string, number>()
+    for (const s of a.adaptations || []) last.set(s.attr, s.to)
+    return [...last].every(([k, v]) => (a.charWeight[k] || 0) === v)
+  })
+  ok(landed, '每条适配的最后落点与 charWeight 一致')
+}
+
+/* 真实账号里可能一件适配武器都没有，另用胡桃+护摩钉住「确实会产出一条」 */
+{
+  const p: any = buildProfile('胡桃', { name: '护摩之杖', affix: 1, level: 90 }, 0, ATTR)
+  const r: any = ArtisMark.getMarkDetail(p, true)
+  const base = matchRuleTitle(getRubrics(10000046) || [], r.classTitle || '')
+  const weights = findRubricWeights(10000046, base?.name)
+  const steps: any[] = []
+  const adapted = weights ? applyAdaptation(weightsToObj(weights), p, steps) : null
+  ok(steps.length === 1 && steps[0].attr === 'hp' && steps[0].from === 80 && steps[0].to === 90,
+    '护摩之杖把胡桃通用规则的生命权重 80 → 90')
+  ok(!!adapted && Object.keys(adapted).every(k => (r.charWeight[k] || 0) === adapted[k]),
+    '这一步重放后与内核 charWeight 逐键一致')
 }
 
 app.server.close()

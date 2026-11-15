@@ -9,7 +9,10 @@
  */
 import { Format, i18n, Weapon as MiaoWeapon } from '../../index.ts'
 import { deriveTalent } from '../../gateway/miao/materialize.ts'
-import { rubricLabel } from '../../gateway/miao/rubric.ts'
+import {
+  rubricLabel, matchRuleTitle, weightsToObj, applyAdaptation, findRubricWeights, getRubrics
+} from '../../gateway/miao/rubric.ts'
+import type { AdaptStep } from '../../gateway/miao/rubric.ts'
 import type { MiaoProfile } from '../../gateway/miao/materialize.ts'
 import { ArtifactDbo } from '../../repository/dbo/artifact.ts'
 import { isIntegerStatKey } from '../../common/stat.ts'
@@ -20,7 +23,7 @@ import {
   statLabel, pctText, attrValueText, KEY_TITLE,
   artifactOf, artifactSetIcon, assetSeg, shortLabel, setIdOf
 } from '../artifact.service.ts'
-import type { AttrRow, CharacterDto, MarkDetail } from '../dto/character.dto.ts'
+import type { AdaptItem, AttrRow, CharacterDto, MarkDetail } from '../dto/character.dto.ts'
 
 /* ───────────────────────── 显示口径（面板 / 武器 / 词条数值） ───────────────────────── */
 
@@ -180,7 +183,9 @@ export function classTitleOf (result: MarkDetail | null | undefined): string {
   if (result?.isDefaultWeight) {
     return i < 0 ? DEFAULT_WEIGHT_LABEL : DEFAULT_WEIGHT_LABEL + title.slice(i)
   }
-  if (result?.isCustomWeight && title.slice(i + 1) === '通用') {
+  /* 手动选规则时传进来的是裸规则名（「通用」，没有「角色名-」前缀），
+     i < 0 时别按 i+1 切，否则「通用」会被切成「自定义用」 */
+  if (result?.isCustomWeight && i >= 0 && title.slice(i + 1) === '通用') {
     return CUSTOM_WEIGHT_LABEL + title.slice(i)
   }
   return title
@@ -323,6 +328,27 @@ export function shapeCharacter (ch: CharacterDbo, profile: MiaoProfile, result: 
   const elem = profile.elem || char.elem || ''
   const imgs = charImgs(char, ch.avatarId, elem)
 
+  /* 配装适配明细：从当前规则的原始权重重放一遍 def() 的适配，记下每步改动。
+     只有重放结果和内核实际用的 charWeight 对得上才展示 —— 对不上说明归一到的不是
+     内核选的那条规则，宁可不显示，也别拿错的解释糊弄人。 */
+  const attrTable = attrTableOf(profile, loc, cw, elem)
+  const adaptations: AdaptItem[] = []
+  const baseRule = matchRuleTitle(getRubrics(ch.avatarId ?? 0) || [], result.classTitle || '')?.name
+  const baseWeights = findRubricWeights(ch.avatarId ?? 0, baseRule)
+  if (baseWeights) {
+    const steps: AdaptStep[] = []
+    const adapted = applyAdaptation(weightsToObj(baseWeights), profile, steps)
+    if (Object.keys(adapted).every(k => (cw[k] || 0) === adapted[k])) {
+      for (const s of steps) {
+        adaptations.push({
+          kind: s.kind, attr: s.attr,
+          label: attrTable.find(r => r.key === s.attr)?.label || statLabel(s.attr, loc),
+          from: s.from, to: s.to, delta: s.to - s.from
+        })
+      }
+    }
+  }
+
   return {
     uid: profile.uid,
     avatarId: profile.id,
@@ -372,9 +398,10 @@ export function shapeCharacter (ch: CharacterDbo, profile: MiaoProfile, result: 
       effInvalid
     },
     charWeight: cw,
+    adaptations,
     sets,
     panel,
-    attrTable: attrTableOf(profile, loc, cw, elem),
+    attrTable,
     allAttr,
     consList,
     /* 每件的有效/总当量要按角色权重切，所以把 cw 传进去 —— 口径与上面 score.effValid 一致 */

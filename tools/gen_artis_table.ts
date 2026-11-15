@@ -966,6 +966,22 @@ function orTexts (atomSets: string[][]): string {
   return texts.length > 1 ? wrapOr(texts) : (texts[0] ?? '')
 }
 
+/** 整串只被最外面一对括号包住时把括号去掉：「（A 或 B）」读着累赘；
+ *  「（A 且 B）或（C 且 D）」是多分支，括号要留着分清边界。 */
+function stripOuterParens (s: string): string {
+  if (!s.startsWith('（') || !s.endsWith('）')) return s
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '（') depth++
+    else if (s[i] === '）') {
+      depth--
+      /* 第一对括号在中途就闭合了，说明后面还有别的分支，这不是外层括号 */
+      if (depth === 0 && i < s.length - 1) return s
+    }
+  }
+  return s.slice(1, -1)
+}
+
 /* ------------------------------------------------------------------ */
 /* 依赖因子 / 触发样例                                                  */
 /* ------------------------------------------------------------------ */
@@ -1148,6 +1164,8 @@ async function buildChar (dirName: string): Promise<CharRow> {
       const sets = matched.map(takenAtoms).filter(a => a.length)
       cond = sets.length ? orTexts(sets) : ''
     }
+    /* 只展示给人看，内部配对用的判定集不受影响 */
+    cond = stripOuterParens(cond)
     // 依赖因子：本行条件的读数；兜底行取全角色特判分支的并集
     let deps: Set<string>
     if (isBase) {

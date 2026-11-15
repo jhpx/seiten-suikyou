@@ -47,6 +47,15 @@ export interface RubricLite {
   deps: string
 }
 
+/** 一次配装适配把哪个权重从多少改到了多少。页面拿它解释「同一条规则为什么权重会变」 */
+export interface AdaptStep {
+  /** 触发来源是武器（含西风系）还是套装（绝缘4） */
+  kind: 'weapon' | 'set'
+  attr: string
+  from: number
+  to: number
+}
+
 interface RubricData {
   keys: string[]
   rubrics: Record<string, RubricLite[]>
@@ -65,14 +74,37 @@ export function getRubrics (avatarId: number): RubricLite[] | null {
 }
 
 /**
+ * miao 的 def() 会往标题末尾追加武器/套装适配标签（西风、绝缘4、护摩…），
+ * 那只是「按配装微调权重」，不是 artis.js 里的角色规则，rubrics.json 里查不到。
+ * 从右往左剥标签，直到剩下的名字能在规则表里找到；全剥光说明原本走的是「通用」
+ * 分支、标题被适配标签顶替了，就落回「通用」。
+ * 钟离、莫娜自己写了「西风」规则，精确匹配会先命中，不会被误剥。
+ */
+export function matchRuleTitle (list: RubricLite[], title: string): RubricLite | undefined {
+  const exact = list.find(r => r.label === title) || list.find(r => r.name === title)
+  if (exact) return exact
+  const i = title.indexOf('-')
+  if (i < 0) return undefined
+  const prefix = title.slice(0, i + 1)
+  const segs = title.slice(i + 1).split('|')
+  for (let n = segs.length; n > 0; n--) {
+    const cand = segs.slice(0, n).join('|')
+    const hit = list.find(r => r.name === cand || r.label === prefix + cand)
+    if (hit) return hit
+  }
+  return list.find(r => r.name === '通用')
+}
+
+/**
  * 展示用的「角色名-规则名」→ 当前语言。
  *
  * 为什么放在这儿：规则名（以及它在页面上怎么念）只有这个模块知道，两处都要用 ——
  *   ① 下拉的选项（character.service.listRubrics）；
  *   ② 评分卡上「自动匹配到哪条 / 单规则角色的规则名」（assembler 的 score.rubricLabel）。
  *
- * title 有两种来源，都得认：
+ * title 有三种来源，都得认：
  *   · miao 自动选时给的 classTitle —— 就是 rubrics.json 里的 label（「芙宁娜-通用」）；
+ *   · 同上但带了 def() 追加的适配标签（「希诺宁-西风」），先归一再翻译；
  *   · 用户选了某条规则时，我们传给 scoreWithWeights 的是**裸规则名**（「输出」）。
  * 认不出就原样返回（宁可露中文，也别显示空白）。
  *
@@ -82,7 +114,7 @@ export function rubricLabel (avatarId: number, title: string, locale: string): s
   const t = (title || '').trim()
   if (!t) return ''
   const list = getRubrics(avatarId) || []
-  const hit = list.find(r => r.label === t) || list.find(r => r.name === t)
+  const hit = matchRuleTitle(list, t)
   if (!hit) return t
   /* 语言码先归一：avatarName 内部会认，rubricName 不会 —— 不归一就会出现
      「角色名是韩文、规则名还是中文」这种半截翻译（kr / ko-KR 这类写法都得认） */
@@ -102,7 +134,7 @@ export function findRubricWeights (avatarId: number, name: string | null | undef
 }
 
 /* 把规则的权重数组（按 keys 顺序）转成 miao 的 attrWeight 对象 */
-function weightsToObj (weights: number[]): Record<string, number> {
+export function weightsToObj (weights: number[]): Record<string, number> {
   const { keys } = loadRubrics()
   const o: Record<string, number> = {}
   keys.forEach((k, i) => { o[k] = weights[i] || 0 })
@@ -112,9 +144,10 @@ function weightsToObj (weights: number[]): Record<string, number> {
 /*
  * 武器/套装适配（移植自 ArtisMarkCfg.getCharArtisCfg 的 def() 块）。
  * 入参是规则的原始权重，按角色的**真实 build** 现叠一层：护摩/绿剑/薙草/绝缘4/西风。
- * 返回叠好适配的权重对象。
+ * 返回叠好适配的权重对象；传了 steps 就顺手把每次改动记下来，数值一分不改。
+ * ⚠️ check 的 isWeapon 同时管「精炼要不要参与」和「这条算武器还是套装」，别只改一处。
  */
-function applyAdaptation (raw: Record<string, number>, profile: MiaoProfile): Record<string, number> {
+export function applyAdaptation (raw: Record<string, number>, profile: MiaoProfile, steps: AdaptStep[] = []): Record<string, number> {
   const w = { ...raw }
   const wn = profile.weapon?.name || ''
   const affix = profile.weapon?.affix || 1
@@ -125,6 +158,7 @@ function applyAdaptation (raw: Record<string, number>, profile: MiaoProfile): Re
     if (original < max) {
       const plus = isWeapon ? maxPlus * (1 + affix / 5) / 2 : maxPlus
       w[key] = Math.min(Math.round(original + plus), max)
+      if (w[key] !== original) steps.push({ kind: isWeapon ? 'weapon' : 'set', attr: key, from: original, to: w[key] })
       return true
     }
     return false
@@ -134,6 +168,7 @@ function applyAdaptation (raw: Record<string, number>, profile: MiaoProfile): Re
     if (original === max) return false
     const plus = minAffix + (maxAffix - minAffix) * (affix - 1) / 4
     w[key] = Math.min(Math.round(original + plus), max)
+    if (w[key] !== original) steps.push({ kind: 'weapon', attr: key, from: original, to: w[key] })
     return true
   }
 
@@ -143,7 +178,11 @@ function applyAdaptation (raw: Record<string, number>, profile: MiaoProfile): Re
   }
   const maxWeight = Math.max(w.atk || 0, w.hp || 0, w.def || 0, w.mastery || 0)
   if (profile.artis?.is?.('绝缘4')) check('recharge', maxWeight, 75, false)
-  if (/^西风(长枪|大剑|剑|猎弓|秘典)$/.test(wn) && (w.cpct || 0) < 100) w.cpct = 100
+  if (/^西风(长枪|大剑|剑|猎弓|秘典)$/.test(wn) && (w.cpct || 0) < 100) {
+    const from = w.cpct || 0
+    w.cpct = 100
+    steps.push({ kind: 'weapon', attr: 'cpct', from, to: 100 })
+  }
   return w
 }
 
