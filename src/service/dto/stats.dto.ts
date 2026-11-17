@@ -17,9 +17,7 @@ export interface DailyNewUid {
 export interface UidStats {
   /** 当前已使用过的 uid 总数（成功抓取过去重） */
   totalUids: number
-  /** 最早一条成功抓取（ISO UTC）；库空时为 null */
-  earliestFetch: string | null
-  /** 每日新增 uid 数，按日升序 */
+  /** 每日新增 uid 数，按日期降序（最近的在前） */
   newUidsByDay: DailyNewUid[]
   /** 回头客：成功抓取 ≥ 2 次的 uid 数（多次使用、长期留存） */
   returningUids: number
@@ -29,6 +27,4 @@ export interface UidStats {
   activeLast7d: number
   /** 近 30 天内有成功抓取的去重 uid 数 */
   activeLast30d: number
-  /** 人均成功抓取次数（总次数 / 去重 uid 数，两位小数） */
-  avgFetchesPerUid: number
 }

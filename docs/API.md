@@ -162,16 +162,14 @@ uid 使用统计。**只读 `fetch_log`（抓取账本）现算，不改任何�
 ```jsonc
 {
   "totalUids": 12,                    // 当前已使用过的 uid 总数
-  "earliestFetch": "2026-09-13T00:00:00.000Z",  // 最早一条成功抓取（ISO UTC）；库空时 null
-  "newUidsByDay": [                   // 每日新增：每个 uid 首次成功抓取落在本日，再按日汇总，升序
-    { "date": "2026-09-13", "count": 1 },
-    { "date": "2026-09-20", "count": 3 }
+  "newUidsByDay": [                   // 每日新增：每个 uid 首次成功抓取落在本日，再按日汇总，日期降序（最近的在前）
+    { "date": "2026-09-20", "count": 3 },
+    { "date": "2026-09-13", "count": 1 }
   ],
   "returningUids": 4,                 // 回头客：成功抓取 ≥ 2 次的 uid 数（多次使用、长期留存）
   "multiDayUids": 3,                  // 跨日留存：在 ≥ 2 个不同本地自然日有成功抓取
   "activeLast7d": 5,                  // 近 7 天内有成功抓取的去重 uid 数
-  "activeLast30d": 9,                 // 近 30 天内有成功抓取的去重 uid 数
-  "avgFetchesPerUid": 1.33            // 人均成功抓取次数（总次数 / 去重 uid 数，两位小数）
+  "activeLast30d": 9                  // 近 30 天内有成功抓取的去重 uid 数
 }
 ```
 

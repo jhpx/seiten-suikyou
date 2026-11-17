@@ -76,17 +76,14 @@ export function lastOkFetch (db: Conn, uid: number): FetchLogRow | null {
 
 /* ---------------- uid 使用统计（只读 fetch_log，不改表结构） ---------------- */
 
-/** uidUsageRaw 的返回形状 —— 与 service/dto/stats.dto.ts 的 UidStats 一一对应，
- *  只是这里多带一个 okFetchTotal（算人均用），最终整成 UidStats 是 service 的活。 */
+/** uidUsageRaw 的返回形状 —— 与 service/dto/stats.dto.ts 的 UidStats 一一对应。 */
 export interface UidUsageRaw {
   totalUids: number
-  earliestFetch: string | null
   newUidsByDay: DailyNewUid[]
   returningUids: number
   multiDayUids: number
   activeLast7d: number
   activeLast30d: number
-  okFetchTotal: number
 }
 
 /** newUidsByDay 一行：某本地日的新增 uid 数 */
@@ -107,10 +104,7 @@ export function uidUsageRaw (db: Conn): UidUsageRaw {
   const totalUids = Number(
     (db.get(sql`SELECT COUNT(DISTINCT "uid") AS n FROM "fetch_log" WHERE "ok" = 1`) as { n: number } | undefined)?.n ?? 0)
 
-  /* 最早一条成功抓取（库龄起点，给前端做上下文） */
-  const earliestFetch = (db.get(sql`SELECT MIN("fetched_at") AS t FROM "fetch_log" WHERE "ok" = 1`) as { t: string | null } | undefined)?.t ?? null
-
-  /* 每日新增：先取每个 uid 首次成功抓取的本地日，再按日汇总。
+  /* 每日新增：先取每个 uid 首次成功抓取的本地日，再按日汇总，日期降序（最近的在前）。
      ⚠️ 必须用 MIN("fetched_at") 包住 strftime —— SQLite 的「裸列」规则下，
      只写 strftime("fetched_at") 会取组内「任意一行」的日期（通常是先插入那行），
      不一定是首次抓取日。 */
@@ -118,7 +112,7 @@ export function uidUsageRaw (db: Conn): UidUsageRaw {
     SELECT day, COUNT(*) AS count FROM (
       SELECT "uid", strftime('%Y-%m-%d', replace(MIN("fetched_at"), 'Z', ''), 'localtime') AS day
       FROM "fetch_log" WHERE "ok" = 1 GROUP BY "uid"
-    ) GROUP BY day ORDER BY day
+    ) GROUP BY day ORDER BY day DESC
   `) as Array<{ day: string, count: number }>
   const newUidsByDay: DailyNewUid[] = dayRows.map(r => ({ date: r.day, count: Number(r.count) }))
 
@@ -143,19 +137,13 @@ export function uidUsageRaw (db: Conn): UidUsageRaw {
   const activeLast7d = countActiveSince(db, since(7))
   const activeLast30d = countActiveSince(db, since(30))
 
-  /* 成功抓取总次数 / 去重 uid 数 = 人均抓取次数 */
-  const totals = db.get(sql`SELECT COUNT(*) AS total, COUNT(DISTINCT "uid") AS uids FROM "fetch_log" WHERE "ok" = 1`) as { total: number, uids: number } | undefined
-  const okFetchTotal = Number(totals?.total ?? 0)
-
   return {
     totalUids,
-    earliestFetch,
     newUidsByDay,
     returningUids,
     multiDayUids,
     activeLast7d,
-    activeLast30d,
-    okFetchTotal
+    activeLast30d
   }
 }
 

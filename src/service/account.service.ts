@@ -58,21 +58,17 @@ export function countAccounts (db: Db): number {
 
 /**
  * uid 使用统计 —— 只读 fetch_log 现算，不改表结构。
- * 把仓储给的原始聚合（UidUsageRaw）补上「人均抓取次数」整成对外 DTO。
- * 人均 = 成功抓取总次数 / 去重 uid 数，两位小数（纯展示指标，这里做一次舍入）。
+ * 仓储已按对外形状算好，这里只做个转发（保留这层是为了不动 rest/service 的分工）。
  */
 export function uidStats (db: Db): UidStats {
   const raw = repo.uidUsageRaw(db)
-  const avg = raw.totalUids > 0 ? Math.round((raw.okFetchTotal / raw.totalUids) * 100) / 100 : 0
   return {
     totalUids: raw.totalUids,
-    earliestFetch: raw.earliestFetch,
     newUidsByDay: raw.newUidsByDay,
     returningUids: raw.returningUids,
     multiDayUids: raw.multiDayUids,
     activeLast7d: raw.activeLast7d,
-    activeLast30d: raw.activeLast30d,
-    avgFetchesPerUid: avg
+    activeLast30d: raw.activeLast30d
   }
 }
 

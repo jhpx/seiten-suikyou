@@ -91,9 +91,6 @@ console.log('=== 1. 元信息与健康检查 ===')
   /* 播种时间 2026-09-13，离现在远超 30 天，近期活跃必为 0（断言与时点无关） */
   eq(s.data.activeLast7d, 0, '/api/stats 近 7 天活跃 0')
   eq(s.data.activeLast30d, 0, '/api/stats 近 30 天活跃 0')
-  eq(s.data.avgFetchesPerUid, 1, '/api/stats 人均抓取 1 次')
-  ok(typeof s.data.earliestFetch === 'string' && s.data.earliestFetch.endsWith('Z'),
-    '/api/stats 最早抓取是 ISO UTC 字符串')
 
   const m = await json('/api/meta')
   const codes = m.data.locales.map((l: any) => l.code)
