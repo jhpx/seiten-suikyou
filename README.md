@@ -42,8 +42,8 @@ npm run server                    # http://127.0.0.1:8787
 npm run server        # 默认监听 0.0.0.0:8787
 npm run typecheck
 npm test              # 类型检查 + 全套测试
-npm run sync          # 同步上游：miao 内核 / 多语言表 / 图片素材
-npm run sync:check    # 只体检不落盘
+npm run sync          # 同步上游：miao 内核 / 评分规则 / 图片素材 / 多语言表
+npm run sync:check    # 只体检不落盘（含评分规则列表是否过期）
 ```
 
 ## 网页服务

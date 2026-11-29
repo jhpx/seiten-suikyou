@@ -1,31 +1,35 @@
 #!/usr/bin/env python3
 """
-同步上游的**唯一入口**：一条命令把四步全部跑完。
+同步上游的**唯一入口**：一条命令把五步全部跑完。
 
 为什么要有这个
 --------------
-三个同步脚本各管一摊（`sync_miao` / `sync_i18n` / `sync_assets`），再加一个本地补图脚本，
+几个同步脚本各管一摊（`sync_miao` / `sync_rubric` / `sync_i18n` / `sync_assets`），再加一个本地补图脚本，
 拆分是对的；但**「更新上游」是一个动作**，不该让人记住几个入口、自己判断顺序。
 上游 miao-plugin 永远比我们新，这个动作会反复执行 —— 一次漏掉，页面上就会出现
-「上游已有、我们还没有」的东西。所以四步必须一起跑。
+「上游已有、我们还没有」的东西。所以五步必须一起跑。
 
-四步的顺序（不是随便定的）
+五步的顺序（不是随便定的）
 --------------------------
 1. miao    —— 搬内核代码 + 权重表 + 角色/武器数据到 vendor/，产出 sync-report.md。
-              后面三步都按它的清单/元数据干活，必须最先到位。
-2. assets  —— 全量复制图片素材到 web/assets/（100MB / 1886 文件），全程离线。
-3. thumbs  —— assets 一落地就补三类小图（圣遗物 / 武器 / 头像），别让新素材光秃秃上线。
-4. i18n    —— 提取名字表：角色/武器/套装/词条名来自 enka `store/gi/`，圣遗物部件名
+              后面几步都按它的清单/元数据干活，必须最先到位。
+2. rubric  —— 从 vendor/miao 实测重生成评分规则列表（rubrics.json + 总表 CSV/HTML）。
+              紧跟 miao：artis.js 一改规则，派生产物不跟着重生成的话，GET /rubrics
+              给用户看的还是旧规则（奥黛塔就漏过一次）。这步会报告改了哪些角色。
+3. assets  —— 全量复制图片素材到 web/assets/（100MB / 1886 文件），全程离线。
+4. thumbs  —— assets 一落地就补三类小图（圣遗物 / 武器 / 头像），别让新素材光秃秃上线。
+5. i18n    —— 提取名字表：角色/武器/套装/词条名来自 enka `store/gi/`，圣遗物部件名
               只能从官方 TextMap 取（enka 不收录）。要下 5 个 43MB 的 TextMap，是全链
-              最慢、最容易被网络卡住的一步，放最后：它失败也不挡前面三步的产物。
+              最慢、最容易被网络卡住的一步，放最后：它失败也不挡前面四步的产物。
 
 ⚠️ thumbs 读 `vendor/i18n/` 里的 enka 表算 setId，用的是**上一轮**同步的表（i18n 在它后面）。
    新套装查不到 setId 时跳过并警告，别让补图反过来把 i18n 挡住。
 
 用法
 ----
-    python tools/sync.py                 # 四步全跑（推荐）
+    python tools/sync.py                 # 五步全跑（推荐）
     python tools/sync.py miao            # 只跑第 1 步
+    python tools/sync.py rubric          # 只重算评分规则列表
     python tools/sync.py miao i18n       # 只跑指定的几步（按给定顺序执行）
     python tools/sync.py --skip assets   # 跳过某步
     python tools/sync.py --list          # 列出有哪些步、各自干什么
@@ -64,6 +68,8 @@ TOOLS = ROOT / "tools"
 STEPS: list[tuple[str, str, str]] = [
     ("miao", "sync_miao.py",
      "内核代码 + 权重表 artis-mark.js + 角色/武器元数据 → vendor/miao/，产出 sync-report.md"),
+    ("rubric", "sync_rubric.py",
+     "从 vendor/miao 重生成评分规则列表 → rubrics.json + 总表 CSV/HTML，报告哪些角色规则变了"),
     ("assets", "sync_assets.py",
      "全量复制图片素材 → web/assets/（前端子仓库，约 100MB / 1886 文件）"),
     ("thumbs", "gen_thumbs.py",
@@ -231,6 +237,20 @@ def do_check() -> int:
         print(f"  {rel:34} {what:26} {same} 同 / {flag}")
         if latest:
             print(f"{DIM}    最新差异示例：{latest[0]}{RESET}")
+
+    # 评分规则列表是 vendor/miao 的派生产物：artis.js 改了却没跑 rubric 步，
+    # GET /rubrics 就会返回旧规则（奥黛塔踩过）。用 mtime 粗判 —— 同步会刷新 vendor
+    # 里所有文件的修改时间，rubric 跑过之后 rubrics.json 会比它们新。
+    # 只做提示不下结论：真要确认改了什么，跑 python tools/sync.py rubric。
+    rubrics = ROOT / "src/gateway/miao/rubrics.json"
+    if rubrics.exists():
+        char_dir = ROOT / "vendor/miao/resources/meta-gs/character"
+        newer = sum(1 for p in char_dir.rglob("artis.js")
+                    if p.stat().st_mtime > rubrics.stat().st_mtime)
+        flag = f"{YELLOW}{newer} 个角色规则更新{RESET}" if newer else f"{GREEN}已是最新{RESET}"
+        print(f"  {'rubrics.json':34} {'评分规则列表（派生产物）':26} {flag}")
+        if newer:
+            print(f"{DIM}    重生成：python tools/sync.py rubric{RESET}")
 
     i18n = ROOT / "vendor/i18n"
     has_i18n = (i18n / "locs.json").exists() and (i18n / "textmap").is_dir()

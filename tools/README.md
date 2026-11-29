@@ -12,17 +12,18 @@
 
 所以混不是懒，是两个运行时各干自己顺手的活。
 
-## 同步上游（一个动作，四个步骤）
+## 同步上游（一个动作，五个步骤）
 
 | 文件 | 一行简介 | 怎么跑 |
 |---|---|---|
-| `sync.py` | ★ 唯一入口，按 miao → assets → thumbs → i18n 跑完四步 | `npm run sync`；单步 `python tools/sync.py assets thumbs`；只检查 `npm run sync:check` |
+| `sync.py` | ★ 唯一入口，按 miao → rubric → assets → thumbs → i18n 跑完五步 | `npm run sync`；单步 `python tools/sync.py miao rubric`；只检查 `npm run sync:check` |
 | `sync_miao.py` | 把 miao-plugin 的评分源码搬进 `vendor/miao/` 并打定点补丁 | `python tools/sync_miao.py`（用 `MIAO_PLUGIN_PATH` 换源目录） |
+| `sync_rubric.py` | 从 vendor/miao 重生成评分规则列表（rubrics.json + 总表），并报告哪些角色规则变了 | `python tools/sync_rubric.py`（内部调 `gen_artis_table.ts`） |
 | `sync_assets.py` | 复制 miao 素材到 `web/assets/`（角色只拷 `imgs/splash.webp` + `icons/`），并用页面清单对账 | `python tools/sync_assets.py` |
-| `gen_thumbs.py` | 补生成圣遗物 / 武器 / 头像三类小图（第 3 步自动跑） | `python tools/gen_thumbs.py` 单独补缺图；`--force` 全部重生成；`--edge` / `--char-edge` 改边长 |
+| `gen_thumbs.py` | 补生成圣遗物 / 武器 / 头像三类小图（第 4 步自动跑） | `python tools/gen_thumbs.py` 单独补缺图；`--force` 全部重生成；`--edge` / `--char-edge` 改边长 |
 | `sync_i18n.py` | 搬名字数据到 `vendor/i18n/`：enka 的 4 个文件原样复制 + 部件名提取件；下载前先查上游文件最后改动时间，没变就跳过（43 MB × 5 不会重复下） | `python tools/sync_i18n.py`（`I18N_LOCALES=chs,en` 限定语种；`--refresh` 强制全下） |
 
-## 缩略图口径（第 3 步的落地说明）
+## 缩略图口径（第 4 步的落地说明）
 
 三类产物：圣遗物 `artifact/thumbs/<setId>/1~5.webp`（96px 裁边，`1.webp` 兼作套装代表图）、
 武器 `weapon/thumbs/<itemId>.webp`（96px 只缩不裁）、头像 `character/thumbs/<avatarId>/face.webp`
@@ -61,7 +62,7 @@ chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方
 
 | 文件 | 一行简介 | 怎么跑 |
 |---|---|---|
-| `gen_artis_table.ts` | 从 `vendor/miao` 的规则实测出评分总表，写进 `docs/`（规则总表 csv + html） | `node tools/gen_artis_table.ts` |
+| `gen_artis_table.ts` | 从 `vendor/miao` 的规则实测出评分总表（docs/ 的 csv + html）和 `src/gateway/miao/rubrics.json`；第 2 步 `sync_rubric.py` 调它 | `node tools/gen_artis_table.ts` |
 | `ysin-compare.ts` | 从库里现算 YSIN 与 miao 词条数对照，写 `data/ysin-compare.md` | `node tools/ysin-compare.ts --offline` |
 | `link_arch.py` | 给两份架构图互插一个跳转按钮 | `python tools/link_arch.py` |
 
@@ -72,16 +73,18 @@ chrome 本体（`chrome-headless-shell`，约 120MB）落在 `.tmp/`，准备方
 
 ```
 sync.py（按此顺序）
-  ① sync_miao.py   ──► vendor/miao/            （内核 + 权重表 + 资源清单）
-  ② sync_assets.py ──► web/assets/             （miao 的 resources/ 按清单复制）
+  ① sync_miao.py   ──► vendor/miao/            （内核 + 权重表 + 角色规则 artis.js + 资源清单）
+  ② sync_rubric.py ──► rubrics.json + docs/总表 （调 gen_artis_table.ts 从 ① 实测，报告规则变化）
+  ③ sync_assets.py ──► web/assets/             （miao 的 resources/ 按清单复制）
                    ◄── .tmp/asset-list.json ◄── list_assets.ts（可选，对账用）
-  ③ gen_thumbs.py  ──► web/assets/**/thumbs/   （三类小图，本地加工件）
-  ④ sync_i18n.py   ──► vendor/i18n/            （enka 4 个原样 + textmap/ 提取件）
+  ④ gen_thumbs.py  ──► web/assets/**/thumbs/   （三类小图，本地加工件）
+  ⑤ sync_i18n.py   ──► vendor/i18n/            （enka 4 个原样 + textmap/ 提取件）
 ```
 
-① 先给后三步备好元数据；② 素材一落地就跑 ③ 补图。④ 要下 5 个 43MB TextMap，
-最慢也最容易被网络卡住，垫底才不挡前面三步。④ 更新后的 enka 表在**下一轮**才被 ③ 用上，
-新套装查不到 setId 时 ③ 跳过并警告，不会整体失败。
+① 先给后面几步备好数据；② 紧跟 ① 重算规则派生产物，别让规则变了列表还停在旧版；
+③ 素材一落地就跑 ④ 补图。⑤ 要下 5 个 43MB TextMap，最慢也最容易被网络卡住，
+垫底才不挡前面四步。⑤ 更新后的 enka 表在**下一轮**才被 ④ 用上，
+新套装查不到 setId 时 ④ 跳过并警告，不会整体失败。
 
 ## 不在这里的东西
 

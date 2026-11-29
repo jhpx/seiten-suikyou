@@ -65,6 +65,7 @@ export function uidStats (db: Db): UidStats {
   return {
     totalUids: raw.totalUids,
     newUidsByDay: raw.newUidsByDay,
+    usageByDay: raw.usageByDay,
     returningUids: raw.returningUids,
     multiDayUids: raw.multiDayUids,
     activeLast7d: raw.activeLast7d,

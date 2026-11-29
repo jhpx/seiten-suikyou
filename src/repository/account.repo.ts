@@ -80,6 +80,7 @@ export function lastOkFetch (db: Conn, uid: number): FetchLogRow | null {
 export interface UidUsageRaw {
   totalUids: number
   newUidsByDay: DailyNewUid[]
+  usageByDay: DailyUsage[]
   returningUids: number
   multiDayUids: number
   activeLast7d: number
@@ -90,6 +91,16 @@ export interface UidUsageRaw {
 export interface DailyNewUid {
   date: string
   count: number
+}
+
+/** usageByDay 一行：某本地日的活跃 uid 数与成功抓取次数 */
+export interface DailyUsage {
+  /** 本地自然日，格式 YYYY-MM-DD */
+  date: string
+  /** 当天有成功抓取的去重 uid 数 */
+  uids: number
+  /** 当天成功抓取的总次数 */
+  fetches: number
 }
 
 /**
@@ -116,6 +127,21 @@ export function uidUsageRaw (db: Conn): UidUsageRaw {
   `) as Array<{ day: string, count: number }>
   const newUidsByDay: DailyNewUid[] = dayRows.map(r => ({ date: r.day, count: Number(r.count) }))
 
+  /* 每日使用情况：按本地日聚合成功抓取，给出去重 uid 数和抓取次数，日期降序。
+     和「每日新增」的区别 —— 一个 uid 可以天天用，所以这里不去 uid 重、只看当天的量。 */
+  const usageRows = db.all(sql`
+    SELECT strftime('%Y-%m-%d', replace("fetched_at", 'Z', ''), 'localtime') AS day,
+           COUNT(DISTINCT "uid") AS uids,
+           COUNT(*) AS fetches
+    FROM "fetch_log" WHERE "ok" = 1
+    GROUP BY day ORDER BY day DESC
+  `) as Array<{ day: string, uids: number, fetches: number }>
+  const usageByDay: DailyUsage[] = usageRows.map(r => ({
+    date: r.day,
+    uids: Number(r.uids),
+    fetches: Number(r.fetches)
+  }))
+
   /* 回头客：成功抓取 ≥ 2 次（多次使用、长期留存） */
   const returningUids = Number(
     (db.get(sql`
@@ -140,6 +166,7 @@ export function uidUsageRaw (db: Conn): UidUsageRaw {
   return {
     totalUids,
     newUidsByDay,
+    usageByDay,
     returningUids,
     multiDayUids,
     activeLast7d,
